@@ -7,7 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="format-detection" content="telephone=no">
 <title>AQR · 애니메이션 QR 파일 전송</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
 <style>
   :root {
     --bg: #f6f7f9; --card: #fff; --ink: #14171c; --muted: #6b7280; --line: #e5e7eb;
@@ -1383,6 +1384,9 @@
   }
 
   recvReset();
+  if (window.isSecureContext && "serviceWorker" in navigator && location.protocol !== "file:") {
+    navigator.serviceWorker.register("./sw.js").catch(function(){});
+  }
 })();
 </script>
 </body>
