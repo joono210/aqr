@@ -81,3 +81,9 @@ const matrix=new Uint8Array(response.matrices[0]);
 assert.equal(matrix.length,97*97);
 assert.ok(matrix.some(x=>x===1));
 console.log('ZIP and QR worker checks passed');
+
+new vm.Script(readFileSync(new URL('../sw.js',import.meta.url),'utf8'));
+const manifest=JSON.parse(readFileSync(new URL('../manifest.webmanifest',import.meta.url),'utf8'));
+assert.equal(manifest.scope,'./');
+assert.equal(manifest.start_url,'./');
+console.log('PWA checks passed');
