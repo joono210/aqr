@@ -122,12 +122,30 @@
     .viewer { max-height: calc(var(--vh) * 78); }
     #qr { max-height: calc(var(--vh) * 80); }
   }
+  /* Product polish — preserve the high-contrast QR canvas. */
+  :root { --bg:#f4f6fa; --ink:#172033; --muted:#596579; --line:#dce2eb; --radius:16px; }
+  header { padding-top:calc(24px + var(--st)); }
+  header h1 { font-size:24px; font-weight:800; }
+  header p { margin-top:5px; }
+  .card { box-shadow:0 2px 10px #17203306; }
+  .tabs { margin-top:14px; }
+  .drop { background:#f8faff; border-color:#a7b8da; }
+  .drop:hover { border-color:var(--accent); }
+  :focus-visible { outline:3px solid #93b4ff; outline-offset:3px; }
+  .btn { transition:background .15s; }
+  .statusline { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin:0 0 8px; font-size:13px; color:var(--muted); }
+  #recvPercent { font-size:24px; font-weight:750; color:var(--ink); font-variant-numeric:tabular-nums; }
+  #fileInfo { overflow-wrap:anywhere; }
+  #sendAdvanced > summary { margin-top:10px; }
+  #dlLink { max-width:100%; overflow-wrap:anywhere; white-space:normal; text-align:center; }
+  @media(max-width:520px){header h1{font-size:21px} .card{border-radius:12px} .controls{flex-wrap:wrap}}
+  @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
 <header>
-  <h1>AQR · 애니메이션 QR 파일 전송</h1>
-  <p>문서·ZIP 파일을 움직이는 QR로 바꿔 인터넷 없이 화면 → 카메라로 전송합니다. 파운틴 코드로 놓친 장면은 기다리지 않아도 됩니다.</p>
+  <h1>AQR <span class="muted">파일 전송</span></h1>
+  <p>파일을 QR로 보내고, 카메라로 받으세요. 기기 간 네트워크 연결은 필요하지 않습니다.</p>
 </header>
 <main>
   <div class="tabs" role="tablist">
@@ -144,10 +162,10 @@
           <h2>1. 파일 선택</h2>
           <div class="drop" id="drop" tabindex="0">
             <strong>여기를 눌러 파일 선택</strong> 또는 끌어다 놓기<br>
-            <span class="muted">PDF, DOCX, ZIP 등 모든 파일 · 권장 1MB 이하</span>
+            <span class="muted">모든 파일 형식 · 1MB 이하 권장 · 최대 4MiB</span>
           </div>
           <input type="file" id="file" class="hidden">
-          <div id="fileInfo" class="muted" style="margin-top:8px"></div>
+          <div id="fileInfo" class="muted" style="margin-top:8px" role="status"></div><div id="fileMsg" role="alert"></div>
         </div>
         <div class="card">
           <h2>2. 설정</h2>
@@ -160,7 +178,7 @@
               <option value="custom">직접 설정</option>
             </select>
           </label>
-          <div class="row">
+          <details id="sendAdvanced"><summary>세부 전송 설정</summary><div class="row">
             <label class="field">화면당 QR 개수 (화면 모양에 맞춰 자동 배치)
               <select id="layout">
                 <option value="1x1">1개</option>
@@ -191,20 +209,20 @@
               </select>
             </label>
           </div>
-          <label class="check" style="margin-top:10px"><input type="checkbox" id="compress" checked> 압축 (텍스트류에 효과, ZIP·PDF는 자동 생략)</label>
+          <label class="check" style="margin-top:10px"><input type="checkbox" id="compress" checked> 자동 압축 (용량이 5% 이상 줄어들 때 적용)</label></details>
           <div class="stats" id="sendStats"></div>
           <div id="sizeWarn"></div>
           <div class="engine" id="engineSend"></div>
         </div>
         <div class="card">
-          <h2>자가 검증 <span class="muted" style="font-weight:400">— 폰 없이 이 화면에서 바로 해독</span></h2>
+          <details><summary>고급 · 자가 검증</summary>
           <label class="check"><input type="checkbox" id="selfTest"> 재생 중인 QR을 이 브라우저가 직접 스캔해서 복원</label>
           <label class="field" style="margin-top:8px">일부러 놓칠 장면 비율: <b id="lossVal">20%</b>
             <input type="range" id="loss" min="0" max="60" step="5" value="20">
           </label>
           <div class="bar" id="selfBar"><i></i></div>
           <div class="stats" id="selfStats"></div>
-          <div id="selfMsg"></div>
+          <div id="selfMsg"></div></details>
         </div>
       </div>
       <div class="qrcol hidden" id="qrcol">
@@ -216,7 +234,7 @@
           <button class="btn" id="btnPlay" disabled>▶ 재생</button>
           <button class="btn ghost" id="btnFull" disabled>⛶ 전체 화면</button>
         </div>
-        <p class="muted qrnote">받는 쪽 기기에서 <b>받기</b> 탭을 열고 이 화면을 비추세요. QR이 모두 화면에 들어오게 맞추고, 보내는 화면 밝기를 최대로 올리면 잘 읽힙니다.</p>
+        <p class="muted qrnote" id="sendHint">받는 기기에서 QR 전체를 촬영하세요. 수신 완료 후 이 화면에서 전송을 멈추세요.</p>
       </div>
     </div>
   </section>
@@ -240,16 +258,16 @@
     </div>
     <div class="card">
       <h2>또는 촬영한 동영상으로 받기</h2>
-      <p class="muted" style="margin:0 0 8px">카메라 권한을 쓸 수 없는 환경(HTTPS 아님 등)에서도 됩니다. 보내는 화면을 폰으로 <b>10~20초 이상</b> 동영상 촬영한 뒤 선택하세요.</p>
+      <p class="muted" style="margin:0 0 8px">카메라 권한을 쓸 수 없는 환경(HTTPS 아님 등)에서도 됩니다. 송신 화면을 충분히 길게 촬영한 뒤 동영상을 선택하세요.</p>
       <div class="row">
         <label class="btn secondary" for="videoFile" style="display:inline-block">🎞 동영상 선택/촬영</label>
-        <input type="file" id="videoFile" accept="video/*" class="hidden">
+        <input type="file" id="videoFile" accept="video/*" class="hidden"><button class="btn ghost hidden" id="btnVideoStop" type="button">분석 중지</button>
       </div>
       <div id="vidMsg"></div>
     </div>
     <div class="card">
       <h2>진행 상황</h2>
-      <div class="bar" id="recvBar"><i></i></div>
+      <div class="statusline"><strong id="recvPercent">0%</strong><span id="recvStage">대기 중</span></div><div class="bar" id="recvBar" role="progressbar" aria-label="파일 복원 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
       <div class="stats" id="recvStats"></div>
       <div id="recvMsg"></div>
       <div id="result" class="hidden" style="margin-top:12px">
@@ -267,7 +285,7 @@
           <li>QR 한 장에는 최대 약 2.9KB만 들어갑니다. 그래서 파일을 <b>K바이트 블록 N개</b>로 나누고, 프레임마다 QR 한 장씩 빠르게 바꿔 보여줍니다.</li>
           <li>단순히 1, 2, 3… 순서로 보내면 한 장만 놓쳐도 다음 바퀴까지 기다려야 합니다. 그래서 <b>파운틴 코드</b>를 씁니다.</li>
           <li>첫 바퀴는 원본 블록을 그대로 보내고, 이후 프레임은 매번 무작위로 고른 블록들을 <b>XOR</b>한 값을 보냅니다. 어떤 블록을 섞었는지는 프레임 헤더의 <b>시드</b>로 재현합니다.</li>
-          <li>받는 쪽은 프레임이 올 때마다 GF(2) 위의 <b>가우스 소거</b>로 연립방정식의 랭크를 올립니다. 서로 다른 프레임이 <b>약 N+2장</b> 모이면 어떤 순서·어떤 조합이든 원본이 풀립니다.</li>
+          <li>받는 쪽은 프레임이 올 때마다 GF(2) 위의 <b>가우스 소거</b>로 연립방정식의 랭크를 올립니다. 서로 다른 프레임이 <b>N개 이상의 독립적인 정보</b>가 모이면 순서와 무관하게 원본이 풀립니다.</li>
           <li>마지막으로 <b>CRC32</b>로 원본과 같은지 검증하고 파일로 저장합니다.</li>
         </ul>
       </details>
@@ -283,11 +301,11 @@
         <summary>프레임 구조 (17바이트 헤더 + 데이터 + 4바이트 검사값)</summary>
         <p><code>'AQ'</code>(2) · 버전/플래그(1) · 페이로드 길이(4) · 블록 크기 K(2) · 파일 CRC32(4) · 시드(4) · 데이터(K) · <b>프레임 CRC32(4)</b></p>
         <p>프레임 CRC는 화면이 바뀌는 순간에 찍혀 잘못 해독된 QR이 복원 계산에 섞이는 것을 막습니다.</p>
-        <p>페이로드 = 파일명 길이(2) + 파일명(UTF-8) + 파일 바이트. 압축을 켜면 deflate로 줄어들 때만 적용합니다.</p>
+        <p>페이로드 = 파일명 길이(2) + 파일명(UTF-8) + 파일 바이트. 압축을 켜면 deflate로 5% 이상 줄어들 때만 적용합니다.</p>
       </details>
       <details>
         <summary>예상 시간</summary>
-        <p>필요한 화면 수 ≈ N ÷ 화면당 QR 수 ÷ (1 − 놓친 비율). 예) 일반 ZIP으로 묶은 자바 소스 약 310KB → 고속(2개 × 1400B, 15장/초)이면 약 7~8초, 안정(1개 × 800B, 12장/초)이면 약 33초.</p>
+        <p>필요한 화면 수 ≈ N ÷ 화면당 QR 수 ÷ (1 − 놓친 비율). 예) 일반 ZIP으로 묶은 자바 소스 약 310KB → 고속(2개 × 1400B, 15장/초)이면 누락이 없으면 약 8초, 안정 모드에서는 약 33초이며, 실제로는 인식 누락과 연산 시간에 따라 더 길어집니다.</p>
       </details>
       <details>
         <summary>사용 환경</summary>
@@ -335,6 +353,7 @@
   var HEADER = 17;
   var TRAILER = 4;
   var FLAG_DEFLATE = 1;
+  var MAX_FILE = 4 * 1024 * 1024, MAX_PAYLOAD = MAX_FILE + 65537, MAX_BLOCKS = 8192;
 
   // ---------------- CRC32 ----------------
   var CRC_TABLE = (function () {
@@ -400,7 +419,20 @@
     try { return await streamThrough(bytes, new CompressionStream('deflate-raw')); } catch (e) { return null; }
   }
   async function inflate(bytes) {
-    return streamThrough(bytes, new DecompressionStream('deflate-raw'));
+    if (typeof DecompressionStream === 'undefined') throw new Error('이 브라우저는 압축 파일 복원을 지원하지 않습니다');
+    var reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+    var chunks = [], total = 0;
+    try {
+      while (true) {
+        var item = await reader.read(); if (item.done) break;
+        total += item.value.length;
+        if (total > MAX_PAYLOAD) { await reader.cancel(); throw new Error('복원 용량 제한 초과'); }
+        chunks.push(item.value);
+      }
+    } finally { reader.releaseLock(); }
+    var out = new Uint8Array(total), offset = 0;
+    chunks.forEach(function(c){out.set(c,offset);offset+=c.length;});
+    return out;
   }
 
   // ---------------- 페이로드 ----------------
@@ -414,7 +446,9 @@
     return p;
   }
   function parsePayload(p) {
+    if (p.length < 2) throw new Error('파일 헤더 오류');
     var nl = (p[0] << 8) | p[1];
+    if (!nl || nl + 2 > p.length || p.length - nl - 2 > MAX_FILE) throw new Error('파일 헤더 또는 크기 오류');
     return { name: new TextDecoder().decode(p.subarray(2, 2 + nl)), bytes: p.subarray(2 + nl) };
   }
 
@@ -425,8 +459,9 @@
    * @param {{blockSize:number, compress?:boolean}} opts  blockSize는 4의 배수
    */
   async function createEncoder(fileBytes, name, opts) {
+    if (fileBytes.length > MAX_FILE) throw new Error('파일은 최대 4MiB까지 지원합니다');
     var K = opts.blockSize;
-    if (K % 4 !== 0 || K < 16 || K > 65532) throw new Error('blockSize는 16~65532 사이 4의 배수여야 합니다');
+    if (!Number.isInteger(K) || K % 4 !== 0 || K < 16 || K > 2932) throw new Error('blockSize는 16~2932 사이 4의 배수여야 합니다');
     var raw = buildPayload(name, fileBytes);
     var flags = 0, payload = raw;
     if (opts.compress !== false) {
@@ -435,6 +470,7 @@
     }
     var L = payload.length;
     var N = Math.max(1, Math.ceil(L / K));
+    if (N > MAX_BLOCKS) throw new Error('블록 수가 너무 많습니다. QR 한 장당 데이터를 늘려주세요.');
     var blocks = new Uint8Array(N * K);
     blocks.set(payload);
     var blocks32 = new Uint32Array(blocks.buffer);
@@ -449,6 +485,8 @@
       f[9] = crc >>> 24; f[10] = (crc >>> 16) & 255; f[11] = (crc >>> 8) & 255; f[12] = crc & 255;
       f[13] = seed >>> 24; f[14] = (seed >>> 16) & 255; f[15] = (seed >>> 8) & 255; f[16] = seed & 255;
       var acc = new Uint32Array(KW);
+      if (seed < N) acc.set(blocks32.subarray(seed * KW, (seed + 1) * KW));
+      else {
       var bits = coeffBits(seed, N);
       for (var w = 0; w < bits.length; w++) {
         var word = bits[w];
@@ -459,6 +497,7 @@
           for (var b = 0; b < KW; b++) acc[b] ^= blocks32[off + b];
           word = (word ^ low) >>> 0;
         }
+      }
       }
       f.set(new Uint8Array(acc.buffer), HEADER);
       var fc = crc32(f.subarray(0, HEADER + K));
@@ -485,7 +524,7 @@
     var K = (bytes[7] << 8) | bytes[8];
     var crc = ((bytes[9] << 24) | (bytes[10] << 16) | (bytes[11] << 8) | bytes[12]) >>> 0;
     var seed = ((bytes[13] << 24) | (bytes[14] << 16) | (bytes[15] << 8) | bytes[16]) >>> 0;
-    if (K === 0 || K % 4 !== 0 || bytes.length < HEADER + K + TRAILER || L === 0) return null;
+    if (K < 16 || K > 2932 || K % 4 !== 0 || bytes.length !== HEADER + K + TRAILER || L === 0 || L > MAX_PAYLOAD || Math.ceil(L / K) > MAX_BLOCKS || (bytes[2] & 15 & ~FLAG_DEFLATE)) return null;
     var fc = ((bytes[HEADER + K] << 24) | (bytes[HEADER + K + 1] << 16) | (bytes[HEADER + K + 2] << 8) | bytes[HEADER + K + 3]) >>> 0;
     if (crc32(bytes.subarray(0, HEADER + K)) !== fc) return null; // 손상된 프레임
     return { flags: bytes[2] & 15, L: L, K: K, crc: crc, seed: seed, data: bytes.subarray(HEADER, HEADER + K) };
@@ -553,7 +592,8 @@
       var f = parseFrame(bytes);
       if (!f) return 'ignored';
       var status = 'progress';
-      if (!s || s.crc !== f.crc || s.L !== f.L || s.K !== f.K) { init(f); status = 'new-session'; }
+      if (!s) { init(f); status = 'new-session'; }
+      else if (s.crc !== f.crc || s.L !== f.L || s.K !== f.K || s.flags !== f.flags) return 'foreign';
       if (s.solved) return 'complete';
       s.frames++;
       if (s.seen.has(f.seed)) { s.duplicates++; return 'duplicate'; }
@@ -587,7 +627,7 @@
     };
   }
 
-  var AQR = { HEADER: HEADER, TRAILER: TRAILER, FRAME_OVERHEAD: HEADER + TRAILER, crc32: crc32, blockIndices: blockIndices,
+  var AQR = { MAX_FILE: MAX_FILE, MAX_BLOCKS: MAX_BLOCKS, HEADER: HEADER, TRAILER: TRAILER, FRAME_OVERHEAD: HEADER + TRAILER, crc32: crc32, blockIndices: blockIndices,
               createEncoder: createEncoder, createDecoder: createDecoder, parseFrame: parseFrame };
   if (typeof module === 'object' && module.exports) module.exports = AQR;
   root.AQR = AQR;
@@ -742,7 +782,7 @@
   // =====================================================================
   //  보내기
   // =====================================================================
-  var S = { file: null, bytes: null, enc: null, typeNumber: 0, playing: false, idx: 0, raf: 0, last: 0,
+  var S = { generation: 0, file: null, bytes: null, enc: null, typeNumber: 0, playing: false, idx: 0, raf: 0, last: 0,
             shownSince: 0, startTime: 0, wake: null };
   var qrCanvas = $('#qr'), qrCtx = qrCanvas.getContext('2d', { willReadFrequently: true });
   var MODULE_PX = 4, QUIET = 4, GAP = 4;
@@ -836,22 +876,37 @@
   ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
   ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
   drop.addEventListener('drop', function (e) { if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); });
-  fileInput.addEventListener('change', function () { if (fileInput.files[0]) loadFile(fileInput.files[0]); });
+  fileInput.addEventListener('change', function () { var f = fileInput.files[0]; fileInput.value = ''; if (f) loadFile(f); });
   ['#blockSize', '#compress'].forEach(function (id) { $(id).addEventListener('change', function () { if (S.file) prepare(); }); });
   $('#fps').addEventListener('change', updateSendStats);
 
   async function loadFile(f) {
-    S.file = f;
-    S.bytes = new Uint8Array(await f.arrayBuffer());
-    $('#fileInfo').innerHTML = '📄 <b>' + escapeHtml(f.name) + '</b> · ' + fmtBytes(f.size);
-    await prepare();
+    if (f.size > AQR.MAX_FILE) { msg($('#fileMsg'), 'bad', '파일은 최대 4MiB까지 지원합니다.'); return; }
+    var gen = ++S.generation;
+    stop(); S.enc = null; S.file = null; S.bytes = null;
+    $('#btnPlay').disabled = true; $('#btnFull').disabled = true; $('#qrcol').classList.add('hidden');
+    stats($('#sendStats'), []); selfReset(); msg($('#fileMsg'));
+    $('#fileInfo').textContent = f.name + ' · ' + fmtBytes(f.size) + ' · 읽는 중';
+    try {
+      var bytes = new Uint8Array(await f.arrayBuffer());
+      if (gen !== S.generation) return;
+      S.file = f; S.bytes = bytes;
+      $('#fileInfo').textContent = f.name + ' · ' + fmtBytes(f.size);
+      await prepare();
+    } catch (e) { if (gen === S.generation) msg($('#fileMsg'), 'bad', escapeHtml(e.message || '파일을 읽을 수 없습니다')); }
   }
 
   async function prepare() {
+    var gen = ++S.generation;
     var wasPlaying = S.playing;
-    stop();
+    stop(); S.enc = null;
+    $('#btnPlay').disabled = true; $('#btnFull').disabled = true;
+    msg($('#fileMsg'), 'info', '전송 준비 중…');
     var K = +$('#blockSize').value;
-    S.enc = await AQR.createEncoder(S.bytes, S.file.name, { blockSize: K, compress: $('#compress').checked });
+    try {
+    var enc = await AQR.createEncoder(S.bytes, S.file.name, { blockSize: K, compress: $('#compress').checked });
+    if (gen !== S.generation) return;
+    S.enc = enc;
     // 첫 프레임으로 QR 버전을 정하고, 이후 모든 프레임에 고정 (크기가 흔들리지 않게)
     var probe = qrcode(0, 'L');
     probe.addData(toBinStr(S.enc.frame(0)), 'Byte');
@@ -866,7 +921,13 @@
     updateSizeInfo();
     $('#btnPlay').disabled = false; $('#btnFull').disabled = false;
     updateSendStats();
+    msg($('#fileMsg'));
     if (wasPlaying) play();
+    } catch (e) {
+      if (gen !== S.generation) return;
+      S.enc = null; $('#qrcol').classList.add('hidden'); stats($('#sendStats'), []);
+      msg($('#fileMsg'), 'bad', escapeHtml(e.message || '전송 준비 실패'));
+    }
   }
 
   // 화면 번호 sIdx → 프레임 sIdx*G … sIdx*G+G-1 을 격자로 배치
@@ -913,7 +974,7 @@
   function play() {
     if (!S.enc || S.playing) return;
     S.playing = true; S.last = 0; S.shownSince = 0; S.startTime = performance.now();
-    $('#btnPlay').textContent = '❚❚ 정지';
+    $('#btnPlay').textContent = '❚❚ 일시정지';
     if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { S.wake = w; }).catch(function () {});
     var tick = function (t) {
       if (!S.playing) return;
@@ -931,7 +992,7 @@
   }
   function stop() {
     S.playing = false; cancelAnimationFrame(S.raf);
-    $('#btnPlay').textContent = '▶ 재생';
+    $('#btnPlay').textContent = S.idx > 0 ? '▶ 이어서 재생' : '▶ 재생';
     if (S.wake) { S.wake.release().catch(function () {}); S.wake = null; }
   }
   $('#btnPlay').addEventListener('click', function () { S.playing ? stop() : play(); });
@@ -977,8 +1038,9 @@
     if (Math.random() * 100 < +$('#loss').value) { selfUpdate(); return; } // 일부러 놓침
     if (!pool.idle()) { selfUpdate(); return; }                             // 해독기가 바쁘면 놓침
     var img = qrCtx.getImageData(0, 0, qrCanvas.width, qrCanvas.height);
+    var session = T;
     pool.decode(img, S.G + 1, function (list) {
-      if (T.done) return;
+      if (T !== session || T.done) return;
       if (!list.length) { T.failed++; selfUpdate(); return; }
       var st;
       for (var i = 0; i < list.length; i++) { T.decoded++; st = T.dec.push(list[i]); if (st === 'complete') break; }
@@ -999,10 +1061,12 @@
   }
   async function selfFinish() {
     T.done = true;
+    var session = T;
     $('#selfBar').classList.add('done');
     var sec = (performance.now() - T.start) / 1000;
     try {
       var r = await T.dec.result();
+      if (T !== session) return;
       var same = r.bytes.length === S.bytes.length;
       for (var i = 0; same && i < r.bytes.length; i++) if (r.bytes[i] !== S.bytes[i]) same = false;
       var s = T.dec.stats();
@@ -1010,13 +1074,13 @@
         ? '✅ 원본과 <b>100% 일치</b> · ' + escapeHtml(r.name) + ' ' + fmtBytes(r.bytes.length) + ' · ' + fmtSec(sec) +
           '<br><span class="muted">블록 ' + s.N + '개를 서로 다른 QR ' + s.unique + '개로 복원 (보여준 화면 ' + T.attempted + '장 × QR ' + S.G + '개)</span>'
         : '❌ 복원 결과가 원본과 다릅니다');
-    } catch (e) { msg($('#selfMsg'), 'bad', '❌ ' + escapeHtml(e.message)); }
+    } catch (e) { if (T === session) msg($('#selfMsg'), 'bad', '❌ ' + escapeHtml(e.message)); }
   }
 
   // =====================================================================
   //  받기
   // =====================================================================
-  var R = { dec: AQR.createDecoder(), stream: null, raf: 0, start: 0, done: false, rateEma: 0, lastRank: 0, lastT: 0,
+  var R = { epoch: 0, cameraPending: false, videoJob: null, dec: AQR.createDecoder(), stream: null, raf: 0, start: 0, done: false, rateEma: 0, lastRank: 0, lastT: 0,
             fpsCount: 0, fpsT: 0, fps: 0, url: null };
   var video = $('#video');
   // 카메라 영상의 실제 비율에 맞춰 미리보기 상자를 조정 (세로로 든 폰은 세로 영상)
@@ -1025,9 +1089,9 @@
   video.addEventListener('resize', fitViewer);
 
   function recvReset() {
-    R.dec.reset(); R.done = false; R.start = 0; R.rateEma = 0; R.lastRank = 0; R.lastT = 0; R.progKnown = 0; R.progT = 0; R.progDup = 0;
+    R.epoch++; cancelVideo(); R.dec.reset(); R.done = false; R.stuck = false; R.fpsCount = 0; R.qrCount = 0; R.fpsT = 0; R.fps = 0; R.qrps = 0; R.start = 0; R.rateEma = 0; R.lastRank = 0; R.lastT = 0; R.progKnown = 0; R.progT = 0; R.progDup = 0;
     if (R.url) { URL.revokeObjectURL(R.url); R.url = null; }
-    $('#recvBar').classList.remove('done'); $('#recvBar i').style.width = '0';
+    $('#recvBar').classList.remove('done'); $('#recvBar i').style.width = '0'; $('#recvBar').setAttribute('aria-valuenow', '0'); $('#recvPercent').textContent = '0%'; $('#recvStage').textContent = '대기 중';
     $('#result').classList.add('hidden');
     stats($('#recvStats'), []); msg($('#recvMsg'), 'info', '대기 중 — 카메라를 시작하거나 동영상을 선택하세요.');
   }
@@ -1040,7 +1104,7 @@
   function onDecoded(bytes) {
     if (R.done || !bytes) return;
     var st = R.dec.push(bytes);
-    if (st === 'ignored') return;
+    if (st === 'ignored' || st === 'foreign') return;
     var now = performance.now();
     if (st === 'new-session') { R.start = now; R.rateEma = 0; R.lastRank = 0; R.lastT = now; R.progKnown = 0; R.progT = now; R.progDup = 0; }
     var f = $('#flash'); f.classList.add('hit'); setTimeout(function () { f.classList.remove('hit'); }, 90);
@@ -1061,7 +1125,8 @@
     if (s.known > (R.progKnown || 0) || !R.progT) { R.progKnown = s.known; R.progT = now; R.progDup = s.duplicates; }
     R.stuck = now - R.progT > 4000 && s.duplicates - R.progDup > 40;
     var remain = R.rateEma > 0.05 ? (s.N - s.known) / R.rateEma : Infinity;
-    $('#recvBar i').style.width = (100 * s.known / s.N).toFixed(1) + '%';
+    var pct = Math.floor(100 * s.known / s.N);
+    $('#recvBar i').style.width = pct + '%'; $('#recvBar').setAttribute('aria-valuenow', pct); $('#recvPercent').textContent = pct + '%'; $('#recvStage').textContent = R.stuck ? '송신 화면 확인' : '수신 중';
     stats($('#recvStats'), [
       ['복원 진행', s.known.toLocaleString() + ' / ' + s.N.toLocaleString() + ' (' + Math.floor(100 * s.known / s.N) + '%)'],
       ['받은 QR', s.unique.toLocaleString() + (s.duplicates ? ' (+중복 ' + s.duplicates + ')' : '')],
@@ -1078,10 +1143,13 @@
 
   async function recvFinish() {
     R.done = true;
-    $('#recvBar').classList.add('done');
+    var epoch = R.epoch;
+    $('#recvStage').textContent = '파일 검증 중';
     var sec = (performance.now() - R.start) / 1000;
     try {
       var r = await R.dec.result();
+      if (epoch !== R.epoch) return;
+      $('#recvBar').classList.add('done'); $('#recvStage').textContent = '복원 완료';
       var blob = new Blob([r.bytes], { type: 'application/octet-stream' });
       R.url = URL.createObjectURL(blob);
       var a = $('#dlLink'); a.href = R.url; a.download = r.name;
@@ -1091,7 +1159,7 @@
       msg($('#recvMsg'), 'ok', '✅ 복원 완료 · CRC32 검증 통과 <code>' + s.crc.toString(16).padStart(8, '0') + '</code><br>' +
         '<b>' + escapeHtml(r.name) + '</b> · ' + fmtBytes(r.bytes.length) + ' · ' + fmtSec(sec) + ' 걸림 (' + (r.bytes.length / 1024 / Math.max(sec, 0.1)).toFixed(1) + ' KB/s)');
       stopCamera();
-    } catch (e) { msg($('#recvMsg'), 'bad', '❌ ' + escapeHtml(e.message)); }
+    } catch (e) { if (epoch === R.epoch) { $('#recvStage').textContent = '복원 실패'; msg($('#recvMsg'), 'bad', escapeHtml(e.message) + ' · 처음부터 다시 시도하세요.'); stopCamera(); } }
   }
 
   function countFps(nQr) {
@@ -1108,37 +1176,47 @@
   $('#btnCam').addEventListener('click', startCamera);
   $('#btnCamStop').addEventListener('click', stopCamera);
   async function startCamera() {
+    if (R.cameraPending || R.stream) return;
+    if (R.done) recvReset();
+    cancelVideo();
     msg($('#camMsg'));
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       msg($('#camMsg'), 'warn', '이 페이지는 HTTPS가 아니어서 카메라를 쓸 수 없습니다. HTTPS 주소로 열거나 아래 <b>동영상으로 받기</b>를 이용하세요.');
       return;
     }
+    R.cameraPending = true; $('#btnCam').disabled = true;
+    var epoch = R.epoch;
     try {
-      R.stream = await navigator.mediaDevices.getUserMedia({
+      var stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } }
       });
+    if (epoch !== R.epoch || R.videoJob) { stream.getTracks().forEach(function(t){t.stop();}); return; }
+      R.stream = stream;
     } catch (e) {
       msg($('#camMsg'), 'bad', '카메라를 열 수 없습니다: ' + escapeHtml(e.name || e.message) + '<br>브라우저 주소창의 권한 설정을 확인하세요.');
       return;
-    }
+    } finally { R.cameraPending = false; $('#btnCam').disabled = false; }
     var track = R.stream.getVideoTracks()[0];
     try { await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
+    if (R.stream !== stream) return;
     track.addEventListener('ended', function () {
-      if (!R.stream) return;
+      if (R.stream !== stream) return;
       stopCamera();
       if (!R.done) msg($('#camMsg'), 'warn', '카메라가 중지됐어요 (다른 앱으로 전환, 기기 접기 등). <b>📷 카메라 시작</b>을 다시 누르면 이어서 받아요. 받은 데이터는 그대로 남아 있어요.');
     });
     video.srcObject = R.stream;
     if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { R.wake = w; }).catch(function () {});
     await video.play().catch(function () {});
+    if (R.stream !== stream) return;
     $('#viewer').classList.remove('hidden'); $('#btnCam').classList.add('hidden'); $('#btnCamStop').classList.remove('hidden');
     if (!R.dec.stats()) msg($('#recvMsg'), 'info', 'QR을 찾는 중…');
     var loop = function () {
       if (!R.stream) return;
       if (video.readyState >= 2 && pool.idle() && !R.done) {
         var img = grab(video, video.videoWidth, video.videoHeight, pool.multi ? 1920 : 1440);
-        pool.decode(img, 8, onDecodedList);
+        var ticket = R.epoch, stream = R.stream;
+        pool.decode(img, 8, function(list){if (ticket === R.epoch && stream === R.stream) onDecodedList(list);});
       }
       R.raf = requestAnimationFrame(loop);
     };
@@ -1157,41 +1235,59 @@
     var f = this.files[0]; this.value = '';
     if (f) processVideo(f);
   });
+  function cancelVideo() {
+    var job = R.videoJob; if (!job) return;
+    R.videoJob = null; job.v.pause(); if (job.finish) job.finish(); if (job.cancelMetadata) job.cancelMetadata();
+    $('#btnVideoStop').classList.add('hidden'); msg($('#vidMsg'), 'info', '분석 중지 · 받은 데이터는 유지됩니다.');
+  }
+  $('#btnVideoStop').addEventListener('click', cancelVideo);
   async function processVideo(file) {
-    stopCamera();
+    if (R.done) recvReset();
+    cancelVideo(); stopCamera();
     var v = document.createElement('video');
     v.muted = true; v.playsInline = true; v.preload = 'auto';
     var url = URL.createObjectURL(file);
     v.src = url;
-    try { await new Promise(function (ok, fail) { v.onloadedmetadata = ok; v.onerror = function () { fail(new Error('동영상을 열 수 없습니다')); }; }); }
-    catch (e) { msg($('#vidMsg'), 'bad', escapeHtml(e.message)); return; }
+    var job = {v:v, finish:null}; R.videoJob = job; $('#btnVideoStop').classList.remove('hidden');
+    try { await new Promise(function (ok, fail) {
+      var timer = setTimeout(function(){settle(new Error('동영상 준비 시간 초과'));}, 15000);
+      function settle(err){clearTimeout(timer);v.onloadedmetadata=null;v.onerror=null;job.cancelMetadata=null;err?fail(err):ok();}
+      job.cancelMetadata=function(){settle(new Error('분석 중지'));};
+      v.onloadedmetadata=function(){settle();};
+      v.onerror=function(){settle(new Error('동영상을 열 수 없습니다'));};
+      if(v.readyState>=1) settle();
+    }); }
+    catch (e) { URL.revokeObjectURL(url); if (R.videoJob === job) { R.videoJob = null; $('#btnVideoStop').classList.add('hidden'); msg($('#vidMsg'), 'bad', escapeHtml(e.message)); } return; }
     // 해독이 따라올 수 있게 느리게 재생. 다 못 풀면 더 느리게 한 번 더 (상태는 누적됨)
     var rates = [0.5, 0.25, 0.125];
-    for (var p = 0; p < rates.length && !R.done; p++) {
+    for (var p = 0; p < rates.length && !R.done && R.videoJob === job; p++) {
       msg($('#vidMsg'), 'info', '동영상 분석 중… (' + (p + 1) + '회차, ' + rates[p] + '배속)');
-      await playThrough(v, rates[p]);
+      await playThrough(v, rates[p], job);
     }
     URL.revokeObjectURL(url);
+    if (R.videoJob !== job) return;
+    R.videoJob = null; $('#btnVideoStop').classList.add('hidden');
     msg($('#vidMsg'), R.done ? 'ok' : 'warn', R.done ? '동영상에서 복원했습니다.'
       : (R.stuck ? '동영상에 같은 화면만 찍혀 있어요. 보내는 쪽에서 <b>▶ 재생</b>을 누른 상태로 다시 촬영하세요. '
                  : '동영상만으로는 부족합니다 (' + ((R.dec.stats() || {}).known || 0) + ' / ' + ((R.dec.stats() || {}).N || '?') + '). ') +
         '더 길게 찍은 동영상을 추가로 선택하면 이어서 복원됩니다.');
   }
-  function playThrough(v, rate) {
+  function playThrough(v, rate, job) {
     return new Promise(function (resolve) {
       v.currentTime = 0; v.playbackRate = rate;
       var useVfc = 'requestVideoFrameCallback' in v, stopped = false;
       var onFrame = function () {
-        if (stopped) return;
+        if (stopped || R.videoJob !== job) return;
         if (pool.idle() && !R.done && v.videoWidth) {
           var img = grab(v, v.videoWidth, v.videoHeight, pool.multi ? 1920 : 1440);
-          pool.decode(img, 8, onDecodedList);
+          var ticket = R.epoch;
+          pool.decode(img, 8, function(list){if (ticket === R.epoch && R.videoJob === job) onDecodedList(list);});
         }
         if (R.done) { v.pause(); finish(); return; }
         useVfc ? v.requestVideoFrameCallback(onFrame) : requestAnimationFrame(onFrame);
       };
       var finish = function () { if (stopped) return; stopped = true; setTimeout(resolve, 300); };
-      v.onended = finish;
+      job.finish = finish; v.onended = finish;
       v.play().then(function () { useVfc ? v.requestVideoFrameCallback(onFrame) : requestAnimationFrame(onFrame); }).catch(finish);
     });
   }
