@@ -7,7 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="format-detection" content="telephone=no">
 <title>AQR · 애니메이션 QR 파일 전송</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
 <style>
   :root {
     --bg: #f6f7f9; --card: #fff; --ink: #14171c; --muted: #6b7280; --line: #e5e7eb;
@@ -162,17 +163,18 @@
           <h2>1. 파일 선택</h2>
           <div class="drop" id="drop" tabindex="0">
             <strong>여기를 눌러 파일 선택</strong> 또는 끌어다 놓기<br>
-            <span class="muted">모든 파일 형식 · 1MB 이하 권장 · 최대 4MiB</span>
+            <span class="muted">여러 파일 선택 가능 · ZIP 포함 최대 4MiB</span>
           </div>
-          <input type="file" id="file" class="hidden">
-          <div id="fileInfo" class="muted" style="margin-top:8px" role="status"></div><div id="fileMsg" role="alert"></div>
+          <input type="file" id="file" class="hidden" multiple>
+          <div id="fileInfo" class="muted" style="margin-top:8px" role="status"></div><div id="fileMsg" role="alert"></div><div id="batchInfo" class="muted"></div>
         </div>
         <div class="card">
           <h2>2. 설정</h2>
           <label class="field" style="margin-bottom:10px">프리셋
             <select id="preset">
+              <option value="auto" selected>자동 추천 — 화면 및 기기 성능 기준</option>
               <option value="stable">안정 — QR 1개 · 800B · 12장/초</option>
-              <option value="fast" selected>고속 (추천) — QR 2개 · 1400B · 15장/초</option>
+              <option value="fast">고속 (추천) — QR 2개 · 1400B · 15장/초</option>
               <option value="fastest">최고속 — QR 2개 · 2000B · 15장/초 (밝고 흔들림 없을 때)</option>
               <option value="exp">실험 — QR 3개 · 800B · 15장/초</option>
               <option value="custom">직접 설정</option>
@@ -212,7 +214,7 @@
           <label class="check" style="margin-top:10px"><input type="checkbox" id="compress" checked> 자동 압축 (용량이 5% 이상 줄어들 때 적용)</label></details>
           <div class="stats" id="sendStats"></div>
           <div id="sizeWarn"></div>
-          <div class="engine" id="engineSend"></div>
+          <div class="engine" id="engineSend"></div><div class="engine" id="genEngine"></div>
         </div>
         <div class="card">
           <details><summary>고급 · 자가 검증</summary>
@@ -627,7 +629,40 @@
     };
   }
 
-  var AQR = { MAX_FILE: MAX_FILE, MAX_BLOCKS: MAX_BLOCKS, HEADER: HEADER, TRAILER: TRAILER, FRAME_OVERHEAD: HEADER + TRAILER, crc32: crc32, blockIndices: blockIndices,
+  // Standard stored ZIP, UTF-8 names, no protocol change.
+  function zipFiles(entries) {
+    if (!entries.length || entries.length > 128) throw new Error('파일은 1~128개까지 선택할 수 있습니다');
+    var names = new Set(), records = [], size = 22;
+    entries.forEach(function(e) {
+      var base = String(e.name || 'file').replace(/[\\/]/g, '_').replace(/[\u0000-\u001f]/g, '_');
+      if (base === '.' || base === '..') base = 'file';
+      var name = base, i=2;
+      while(names.has(name)) name = i++ + '_' + base;
+      names.add(name);
+      var nb = new TextEncoder().encode(name);
+      if(nb.length > 65535) throw new Error('파일명이 너무 깁니다');
+      size += 76 + nb.length * 2 + e.bytes.length;
+      if(size > MAX_FILE) throw new Error('ZIP 묶음은 최대 4MiB입니다');
+      records.push({name:nb,bytes:e.bytes,crc:crc32(e.bytes)});
+    });
+    var out=new Uint8Array(size), dv=new DataView(out.buffer), p=0;
+    function u16(x){dv.setUint16(p,x,true);p+=2;}
+    function u32(x){dv.setUint32(p,x,true);p+=4;}
+    function put(x){out.set(x,p);p+=x.length;}
+    records.forEach(function(e){
+      e.offset=p;u32(0x04034b50);u16(20);u16(0x800);u16(0);u16(0);u16(33);
+      u32(e.crc);u32(e.bytes.length);u32(e.bytes.length);u16(e.name.length);u16(0);put(e.name);put(e.bytes);
+    });
+    var central=p;
+    records.forEach(function(e){
+      u32(0x02014b50);u16(20);u16(20);u16(0x800);u16(0);u16(0);u16(33);
+      u32(e.crc);u32(e.bytes.length);u32(e.bytes.length);u16(e.name.length);u16(0);u16(0);u16(0);u16(0);u32(0);u32(e.offset);put(e.name);
+    });
+    var length=p-central;u32(0x06054b50);u16(0);u16(0);u16(records.length);u16(records.length);u32(length);u32(central);u16(0);
+    return out;
+  }
+
+  var AQR = { zipFiles:zipFiles, MAX_FILE: MAX_FILE, MAX_BLOCKS: MAX_BLOCKS, HEADER: HEADER, TRAILER: TRAILER, FRAME_OVERHEAD: HEADER + TRAILER, crc32: crc32, blockIndices: blockIndices,
               createEncoder: createEncoder, createDecoder: createDecoder, parseFrame: parseFrame };
   if (typeof module === 'object' && module.exports) module.exports = AQR;
   root.AQR = AQR;
@@ -828,7 +863,7 @@
     var b = bestArrangement(S.G);
     var changed = b.cols !== S.cols || b.rows !== S.rows;
     S.cols = b.cols; S.rows = b.rows;
-    if (changed && redraw) drawScreen(Math.max(0, S.idx - 1));
+    if (changed && redraw) drawScreen(Math.max(0, S.idx - 1), S.lastMatrices);
     updateSizeInfo();
   }
   // 실제로 화면에 보이는 QR 한 칸의 크기(CSS px) — 너무 작으면 카메라가 못 읽는다
@@ -849,8 +884,15 @@
   if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportChange);
   document.addEventListener('fullscreenchange', onViewportChange);
   document.addEventListener('webkitfullscreenchange', onViewportChange);
+  function autoPreset() {
+    var w=window.innerWidth, h=window.innerHeight, cores=navigator.hardwareConcurrency||2;
+    return Math.min(w,h)<480 || cores<4 ? PRESETS.stable : PRESETS.fast;
+  }
+  function setPreset(pr) {
+    $('#layout').value=pr.layout; $('#blockSize').value=String(pr.blockSize); $('#fps').value=String(pr.fps);
+  }
   $('#preset').addEventListener('change', function () {
-    var pr = PRESETS[this.value]; if (!pr) return;
+    var pr = this.value==='auto' ? autoPreset() : PRESETS[this.value]; if (!pr) return;
     $('#layout').value = pr.layout; $('#blockSize').value = String(pr.blockSize); $('#fps').value = String(pr.fps);
     applyLayoutClass(); if (S.file) prepare(); else updateSendStats();
   });
@@ -864,10 +906,7 @@
   function applyLayoutClass() { $('#tab-send').classList.toggle('wide', layoutDims().G > 1); }
   $('#layout').addEventListener('change', function () { applyLayoutClass(); if (S.file) prepare(); });
   // 폰 크기 화면(터치 + 긴 변 1000px 미만)에서 보낼 때는 QR 칸이 작아지므로 안정 프리셋을 기본으로
-  if (window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.max(screen.width, screen.height) < 1000) {
-    $('#preset').value = 'stable';
-    var pr0 = PRESETS.stable; $('#layout').value = pr0.layout; $('#blockSize').value = String(pr0.blockSize); $('#fps').value = String(pr0.fps);
-  }
+  setPreset(autoPreset());
   applyLayoutClass();
 
   var drop = $('#drop'), fileInput = $('#file');
@@ -875,23 +914,32 @@
   drop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') fileInput.click(); });
   ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
   ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
-  drop.addEventListener('drop', function (e) { if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); });
-  fileInput.addEventListener('change', function () { var f = fileInput.files[0]; fileInput.value = ''; if (f) loadFile(f); });
+  drop.addEventListener('drop', function (e) { if (e.dataTransfer.files.length) loadFiles(Array.from(e.dataTransfer.files)); });
+  fileInput.addEventListener('change', function () { var files = Array.from(fileInput.files); fileInput.value = ''; if (files.length) loadFiles(files); });
   ['#blockSize', '#compress'].forEach(function (id) { $(id).addEventListener('change', function () { if (S.file) prepare(); }); });
   $('#fps').addEventListener('change', updateSendStats);
 
-  async function loadFile(f) {
-    if (f.size > AQR.MAX_FILE) { msg($('#fileMsg'), 'bad', '파일은 최대 4MiB까지 지원합니다.'); return; }
+  async function loadFiles(files) {
+    if(files.length>128){msg($('#fileMsg'),'bad','최대 128개 파일을 선택할 수 있습니다.');return;}
+    if (files.reduce(function(n,f){return n+f.size;},0) > AQR.MAX_FILE) { msg($('#fileMsg'), 'bad', '파일은 최대 4MiB까지 지원합니다.'); return; }
     var gen = ++S.generation;
-    stop(); S.enc = null; S.file = null; S.bytes = null;
+    stop(); resetGenerator(); S.enc = null; S.file = null; S.bytes = null;
     $('#btnPlay').disabled = true; $('#btnFull').disabled = true; $('#qrcol').classList.add('hidden');
     stats($('#sendStats'), []); selfReset(); msg($('#fileMsg'));
-    $('#fileInfo').textContent = f.name + ' · ' + fmtBytes(f.size) + ' · 읽는 중';
+    $('#batchInfo').textContent='';
+    $('#fileInfo').textContent = files.length===1 ? files[0].name+' · 읽는 중' : files.length+'개 파일 묶는 중…';
     try {
-      var bytes = new Uint8Array(await f.arrayBuffer());
-      if (gen !== S.generation) return;
-      S.file = f; S.bytes = bytes;
-      $('#fileInfo').textContent = f.name + ' · ' + fmtBytes(f.size);
+      var entries=[];
+      for(var i=0;i<files.length;i++){
+        var f=files[i], b=new Uint8Array(await f.arrayBuffer());
+        if(gen!==S.generation)return;
+        entries.push({name:f.name,bytes:b});
+      }
+      var bytes=entries.length===1?entries[0].bytes:AQR.zipFiles(entries);
+      var name=entries.length===1?entries[0].name:'AQR-files.zip';
+      S.file = {name:name,size:bytes.length}; S.bytes = bytes;
+      $('#fileInfo').textContent = name + ' · ' + fmtBytes(bytes.length);
+      if(entries.length>1) $('#batchInfo').textContent=entries.length+'개 파일 · '+entries.slice(0,5).map(function(e){return e.name;}).join(', ')+(entries.length>5?' 외 '+(entries.length-5)+'개':'');
       await prepare();
     } catch (e) { if (gen === S.generation) msg($('#fileMsg'), 'bad', escapeHtml(e.message || '파일을 읽을 수 없습니다')); }
   }
@@ -899,7 +947,7 @@
   async function prepare() {
     var gen = ++S.generation;
     var wasPlaying = S.playing;
-    stop(); S.enc = null;
+    stop(); resetGenerator(); S.enc = null;
     $('#btnPlay').disabled = true; $('#btnFull').disabled = true;
     msg($('#fileMsg'), 'info', '전송 준비 중…');
     var K = +$('#blockSize').value;
@@ -918,6 +966,7 @@
     $('#qrcol').classList.remove('hidden');
     arrange(false);
     drawScreen(0);
+    startGenerator(); prefetch();
     updateSizeInfo();
     $('#btnPlay').disabled = false; $('#btnFull').disabled = false;
     updateSendStats();
@@ -931,7 +980,45 @@
   }
 
   // 화면 번호 sIdx → 프레임 sIdx*G … sIdx*G+G-1 을 격자로 배치
-  function drawScreen(sIdx) {
+  var generator=null, genUrl=null, pending=new Set(), ready=new Map(), PREFETCH=3, genTimer=null;
+  function resetGenerator(){
+    clearTimeout(genTimer); genTimer=null;
+    if(generator) generator.terminate();
+    if(genUrl) URL.revokeObjectURL(genUrl);
+    generator=null;genUrl=null;pending.clear();ready.clear();S.lastMatrices=null;
+  }
+  function generatorStatus(){ $('#genEngine').textContent=generator?'QR 생성: 백그라운드 사전 생성':'QR 생성: 기본 방식'; }
+  function startGenerator(){
+    if(typeof Worker==='undefined'){generatorStatus();return;}
+    try{
+      var source=document.getElementById('lib-qrgen').textContent+
+        '\nqrcode.stringToBytes=qrcode.stringToBytesFuncs.default;self.onmessage=function(e){var d=e.data;try{var n=d.version*4+17;var out=d.frames.map(function(b){var bytes=new Uint8Array(b),str="";for(var i=0;i<bytes.length;i+=4096)str+=String.fromCharCode.apply(null,bytes.subarray(i,i+4096));var q=qrcode(d.version,"L");q.addData(str,"Byte");q.make();var m=new Uint8Array(n*n);for(var r=0;r<n;r++)for(var c=0;c<n;c++)m[r*n+c]=q.isDark(r,c)?1:0;return m.buffer;});self.postMessage({idx:d.idx,matrices:out},out);}catch(err){self.postMessage({error:String(err)});}};';
+      genUrl=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+      var worker=new Worker(genUrl);generator=worker;
+      worker.onmessage=function(e){
+        if(generator!==worker)return;
+        if(e.data.error){resetGenerator();generatorStatus();return;}
+        pending.delete(e.data.idx);
+        if(e.data.idx>=S.idx)ready.set(e.data.idx,e.data.matrices.map(function(b){return new Uint8Array(b);}));
+        clearTimeout(genTimer); genTimer=null;
+        prefetch();
+      };
+      worker.onerror=function(){if(generator===worker){resetGenerator();generatorStatus();}};
+    }catch(e){resetGenerator();}
+    generatorStatus();
+  }
+  function prefetch(){
+    if(!generator||!S.enc)return;
+    for(var i=S.idx;i<S.idx+PREFETCH;i++){
+      if(ready.has(i)||pending.has(i))continue;
+      var frames=[];
+      for(var k=0;k<S.G;k++) frames.push(S.enc.frame(S.enc.seedAt(i*S.G+k)).buffer);
+      pending.add(i);
+      try{generator.postMessage({idx:i,version:S.typeNumber,frames:frames},frames);}catch(e){resetGenerator();generatorStatus();return;}
+    }
+    if(pending.size&&!genTimer)genTimer=setTimeout(function(){resetGenerator();generatorStatus();},10000);
+  }
+  function drawScreen(sIdx, matrices) {
     var n = S.typeNumber * 4 + 17, cell = n + QUIET * 2;
     var tw = S.cols * cell + (S.cols - 1) * GAP, th = S.rows * cell + (S.rows - 1) * GAP;
     var W = tw * MODULE_PX, H = th * MODULE_PX;
@@ -939,14 +1026,16 @@
     qrCtx.fillStyle = '#fff'; qrCtx.fillRect(0, 0, W, H);
     qrCtx.fillStyle = '#000';
     for (var k = 0; k < S.G; k++) {
-      var f = S.enc.frame(S.enc.seedAt(sIdx * S.G + k));
-      var qr = qrcode(S.typeNumber, 'L');
-      qr.addData(toBinStr(f), 'Byte');
-      qr.make();
+      var matrix=matrices&&matrices[k], qr;
+      if(!matrix){
+        var f = S.enc.frame(S.enc.seedAt(sIdx * S.G + k));
+        qr = qrcode(S.typeNumber, 'L');
+        qr.addData(toBinStr(f), 'Byte'); qr.make();
+      }
       var ox = ((k % S.cols) * (cell + GAP) + QUIET) * MODULE_PX, oy = (Math.floor(k / S.cols) * (cell + GAP) + QUIET) * MODULE_PX;
       for (var r = 0; r < n; r++)
         for (var c = 0; c < n; c++)
-          if (qr.isDark(r, c)) qrCtx.fillRect(ox + c * MODULE_PX, oy + r * MODULE_PX, MODULE_PX, MODULE_PX);
+          if (matrix?matrix[r*n+c]:qr.isDark(r,c)) qrCtx.fillRect(ox + c * MODULE_PX, oy + r * MODULE_PX, MODULE_PX, MODULE_PX);
     }
   }
 
@@ -975,15 +1064,17 @@
     if (!S.enc || S.playing) return;
     S.playing = true; S.last = 0; S.shownSince = 0; S.startTime = performance.now();
     $('#btnPlay').textContent = '❚❚ 일시정지';
-    if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { S.wake = w; }).catch(function () {});
+    if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { if(S.playing) S.wake = w; else w.release().catch(function(){}); }).catch(function () {});
     var tick = function (t) {
       if (!S.playing) return;
       var interval = 1000 / +$('#fps').value;
       if (!S.last || t - S.last >= interval - 2) {
+        if(generator&&!ready.has(S.idx)) { prefetch(); S.raf=requestAnimationFrame(tick); return; }
         S.last = S.last && t - S.last < interval * 2 ? S.last + interval : t;
-        drawScreen(S.idx);
+        var matrices=ready.get(S.idx); ready.delete(S.idx); S.lastMatrices=matrices||null;
+        drawScreen(S.idx, matrices);
         selfTestFrame();
-        S.idx++; S.shownSince++;
+        S.idx++; S.shownSince++; prefetch();
         if (S.idx % 6 === 0) updateSendStats();
       }
       S.raf = requestAnimationFrame(tick);
@@ -1293,6 +1384,9 @@
   }
 
   recvReset();
+  if (window.isSecureContext && "serviceWorker" in navigator && location.protocol !== "file:") {
+    navigator.serviceWorker.register("./sw.js").catch(function(){});
+  }
 })();
 </script>
 </body>

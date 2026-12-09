@@ -46,3 +46,44 @@ await assert.rejects(A.createEncoder(new Uint8Array(3*1024*1024),'blocks',{block
 d.reset();
 assert.equal(d.push(other.frame(0)),'new-session');
 console.log('AQR protocol and script checks passed');
+
+const zip = A.zipFiles([{name:'한글.txt',bytes:new Uint8Array([1,2,3])},{name:'한글.txt',bytes:new Uint8Array([4,5])}]);
+const zv = new DataView(zip.buffer);
+assert.equal(zv.getUint32(0,true),0x04034b50);
+assert.equal(zv.getUint32(zip.length-22,true),0x06054b50);
+assert.equal(zv.getUint16(zip.length-12,true),2);
+const names=[], sizes=[];
+let at=0;
+for(let i=0;i<2;i++){
+  assert.equal(zv.getUint32(at,true),0x04034b50);
+  const size=zv.getUint32(at+18,true), len=zv.getUint16(at+26,true);
+  names.push(new TextDecoder().decode(zip.subarray(at+30,at+30+len)));
+  const bytes=zip.subarray(at+30+len,at+30+len+size);
+  assert.equal(zv.getUint32(at+14,true),A.crc32(bytes));
+  sizes.push(size);
+  at+=30+len+size;
+}
+assert.deepEqual(names,['한글.txt','2_한글.txt']);
+assert.deepEqual(sizes,[3,2]);
+assert.equal(zv.getUint32(at,true),0x02014b50);
+assert.throws(()=>A.zipFiles([{name:'large',bytes:new Uint8Array(A.MAX_FILE)}]));
+const workerSuffix=html.match(/var source=document\.getElementById\('lib-qrgen'\)\.textContent\+\s*('(?:[^'\\]|\\.)*');/);
+assert.ok(workerSuffix,'worker source found');
+const qrSource=scripts.find(x=>x[1].includes('lib-qrgen'))[2];
+const workerSource=qrSource+vm.runInNewContext(workerSuffix[1]);
+let response;
+const workerContext=vm.createContext({Uint8Array, self:{postMessage:(x)=>{response=x;}}});
+vm.runInContext(workerSource,workerContext);
+const sample=e.frame(0);
+workerContext.self.onmessage({data:{version:20,idx:2,frames:[sample.buffer]}});
+assert.equal(response.idx,2);
+const matrix=new Uint8Array(response.matrices[0]);
+assert.equal(matrix.length,97*97);
+assert.ok(matrix.some(x=>x===1));
+console.log('ZIP and QR worker checks passed');
+
+new vm.Script(readFileSync(new URL('../sw.js',import.meta.url),'utf8'));
+const manifest=JSON.parse(readFileSync(new URL('../manifest.webmanifest',import.meta.url),'utf8'));
+assert.equal(manifest.scope,'./');
+assert.equal(manifest.start_url,'./');
+console.log('PWA checks passed');
