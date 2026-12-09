@@ -2,7 +2,10 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f7f9">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="format-detection" content="telephone=no">
 <title>AQR · 애니메이션 QR 파일 전송</title>
 <link rel="icon" href="data:,">
 <style>
@@ -10,64 +13,115 @@
     --bg: #f6f7f9; --card: #fff; --ink: #14171c; --muted: #6b7280; --line: #e5e7eb;
     --accent: #2563eb; --accent-ink: #fff; --ok: #059669; --bad: #dc2626; --warn: #d97706;
     --radius: 14px;
+    --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px);
+    --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
+    --vh: 1vh;
   }
+  @supports (height: 1dvh) { :root { --vh: 1dvh; } }
   * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   html, body { margin: 0; background: var(--bg); color: var(--ink);
     font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", system-ui, sans-serif; }
-  header { padding: 18px 20px 6px; max-width: 980px; margin: 0 auto; }
+  body { overflow-x: hidden; }
+  header { padding: calc(14px + var(--st)) calc(16px + var(--sr)) 4px calc(16px + var(--sl)); max-width: 1100px; margin: 0 auto; }
   header h1 { font-size: 20px; margin: 0; letter-spacing: -0.02em; }
   header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
-  main { max-width: 980px; margin: 0 auto; padding: 8px 16px 40px; }
-  .tabs { display: flex; gap: 6px; margin: 10px 0 14px; background: #eceef2; padding: 4px; border-radius: 12px; }
-  .tabs button { flex: 1; border: 0; background: transparent; padding: 10px; border-radius: 9px; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; }
+  main { max-width: 1100px; margin: 0 auto; padding: 4px calc(16px + var(--sr)) calc(32px + var(--sb)) calc(16px + var(--sl)); }
+  .tabs { display: flex; gap: 6px; margin: 8px 0 14px; background: #eceef2; padding: 4px; border-radius: 12px;
+    position: sticky; top: calc(6px + var(--st)); z-index: 20; box-shadow: 0 2px 10px rgba(0,0,0,.05); }
+  .tabs button { flex: 1; border: 0; background: transparent; padding: 10px 6px; min-height: 44px; border-radius: 9px; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; }
   .tabs button[aria-selected="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; min-width: 0; }
   .card h2 { font-size: 15px; margin: 0 0 10px; }
   .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-  label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 120px; flex: 1; }
-  select, input[type=range] { font: inherit; }
-  select { padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
-  a.btn { text-decoration: none; display: inline-block; }
-  .btn { border: 0; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 600; padding: 10px 16px; border-radius: 10px; cursor: pointer; }
+  label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 140px; flex: 1; }
+  /* iOS는 16px 미만 입력란을 탭하면 화면을 확대하므로 16px 고정 */
+  select, input, button { font: inherit; }
+  select { font-size: 16px; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); width: 100%; max-width: 100%; }
+  input[type=range] { width: 100%; min-height: 32px; }
+  input[type=checkbox] { width: 20px; height: 20px; flex: none; }
+  a.btn { text-decoration: none; display: inline-flex; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: var(--accent); color: var(--accent-ink); font-weight: 600; padding: 10px 16px; min-height: 44px; border-radius: 10px; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   .btn.secondary { background: #eef2ff; color: var(--accent); }
-  .btn.ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+  .btn.ghost { background: #fff; color: var(--ink); border: 1px solid var(--line); }
   .btn:disabled { opacity: .45; cursor: not-allowed; }
-  .drop { border: 2px dashed #c7cdd6; border-radius: var(--radius); padding: 26px 16px; text-align: center; color: var(--muted); cursor: pointer; transition: .15s; }
+  .drop { border: 2px dashed #c7cdd6; border-radius: var(--radius); padding: 24px 14px; text-align: center; color: var(--muted); cursor: pointer; transition: .15s; touch-action: manipulation; }
   .drop.over { border-color: var(--accent); background: #eff6ff; color: var(--accent); }
   .drop strong { color: var(--ink); }
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-top: 10px; }
-  .stat { background: #f8fafc; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
-  .stat b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 10px; }
+  .stat { background: #f8fafc; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+  .stat b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; line-height: 1.35; }
   .stat span { font-size: 11px; color: var(--muted); }
-  .qrwrap { background: #fff; display: flex; justify-content: center; align-items: center; padding: 8px; border-radius: var(--radius); border: 1px solid var(--line); }
-  #qr { width: 100%; height: auto; max-height: 78vh; object-fit: contain; image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+
+  /* ---- QR 표시 ---- */
+  .qrwrap { position: relative; background: #fff; display: flex; justify-content: center; align-items: center; padding: 8px; border-radius: var(--radius); border: 1px solid var(--line); }
+  #qr { width: 100%; height: auto; max-height: calc(var(--vh) * 72); object-fit: contain; image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
   .qrwrap:fullscreen { background: #fff; border: 0; border-radius: 0; padding: 0; }
   .qrwrap:fullscreen #qr { width: 100vw; height: 100vh; max-height: none; }
+  .qrwrap:-webkit-full-screen { background: #fff; width: 100%; height: 100%; }
+  .qrwrap:-webkit-full-screen #qr { width: 100vw; height: 100vh; max-height: none; }
+  /* 전체 화면 API가 없는 iPhone Safari용 대체 전체 화면 */
+  .qrwrap.pseudo-fs { position: fixed; inset: 0; z-index: 1000; border: 0; border-radius: 0;
+    padding: var(--st) var(--sr) calc(56px + var(--sb)) var(--sl); }
+  .qrwrap:fullscreen { padding-bottom: 56px; }
+  .qrwrap.pseudo-fs #qr { width: 100%; height: 100%; max-height: none; }
+  body.fs-lock { overflow: hidden; }
+  /* 닫기 버튼은 QR 바깥의 아래쪽 띠에 둔다 (QR 모서리의 위치 표시 사각형을 가리면 인식이 안 됨) */
+  .fs-exit { display: none; position: absolute; bottom: calc(8px + var(--sb)); left: 50%; transform: translateX(-50%); z-index: 2;
+    background: rgba(17,24,39,.72); color: #fff; border: 0; border-radius: 99px; padding: 8px 14px; font-size: 14px; font-weight: 600; min-height: 40px; }
+  .qrwrap.pseudo-fs .fs-exit, .qrwrap:fullscreen .fs-exit { display: block; }
+  .controls { display: flex; gap: 10px; margin-top: 10px; }
+  .controls .btn { flex: 1; }
+  .qrnote { text-align: center; margin: 8px 4px 0; }
   #tab-send.wide .grid2 { grid-template-columns: 1fr; }
   #tab-send.wide .qrcol { order: -1; }
-  .engine { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .engine { font-size: 12px; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
   .badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 99px; background: #eef2ff; color: var(--accent); margin-left: 6px; vertical-align: 1px; }
   .bar { height: 12px; background: #e5e7eb; border-radius: 99px; overflow: hidden; margin-top: 10px; }
   .bar > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #2563eb, #06b6d4); transition: width .2s; }
   .bar.done > i { background: var(--ok); }
-  .viewer { position: relative; background: #000; border-radius: var(--radius); overflow: hidden; aspect-ratio: 4/3; max-height: 60vh; width: 100%; }
+
+  /* ---- 카메라 ---- */
+  .viewer { position: relative; background: #000; border-radius: var(--radius); overflow: hidden; aspect-ratio: 4/3; width: 100%; max-height: calc(var(--vh) * 62); margin-left: auto; margin-right: auto; }
   .viewer video { width: 100%; height: 100%; object-fit: contain; display: block; }
   .viewer .flash { position: absolute; inset: 0; border: 6px solid transparent; border-radius: var(--radius); pointer-events: none; transition: border-color .12s; }
   .viewer .flash.hit { border-color: rgba(16,185,129,.9); }
-  .viewer .hint { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; color: #fff; font-size: 13px; text-shadow: 0 1px 2px #000; }
-  .msg { padding: 10px 12px; border-radius: 10px; font-size: 14px; margin-top: 10px; }
+  .viewer .hint { position: absolute; left: 8px; right: 8px; bottom: 10px; text-align: center; color: #fff; font-size: 13px; text-shadow: 0 1px 2px #000; }
+  .msg { padding: 10px 12px; border-radius: 10px; font-size: 14px; margin-top: 10px; overflow-wrap: anywhere; }
   .msg.ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
   .msg.bad { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
   .msg.info { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
   .msg.warn { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
   .muted { color: var(--muted); font-size: 13px; }
   .hidden { display: none !important; }
-  details summary { cursor: pointer; font-weight: 600; }
+  details summary { cursor: pointer; font-weight: 600; padding: 4px 0; min-height: 32px; }
   details p, details li { color: #374151; font-size: 14px; }
-  code { background: #f1f5f9; padding: 1px 5px; border-radius: 5px; font-size: 13px; }
-  .grid2 { display: grid; grid-template-columns: 1fr; gap: 14px; }
-  @media (min-width: 860px) { .grid2 { grid-template-columns: 1.15fr 1fr; } }
-  .check { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+  code { background: #f1f5f9; padding: 1px 5px; border-radius: 5px; font-size: 13px; overflow-wrap: anywhere; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .grid2 > * { min-width: 0; }
+  @media (min-width: 900px) { .grid2 { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } }
+  @media (max-width: 899px) { .qrcol { order: -1; } }
+  .check { display: flex; gap: 10px; align-items: center; font-size: 14px; min-height: 36px; }
+
+  /* ---- 좁은 화면 (폰 세로, 폴더블 바깥 화면) ---- */
+  @media (max-width: 520px) {
+    header h1 { font-size: 18px; }
+    header p { font-size: 12px; }
+    main { padding-left: calc(10px + var(--sl)); padding-right: calc(10px + var(--sr)); }
+    .card { padding: 14px 12px; }
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stat b { font-size: 15px; }
+    .row > .btn, .row > label.btn { flex: 1 1 auto; }
+    label.field { min-width: 100%; }
+  }
+  /* ---- 가로로 눕힌 폰 (높이가 낮음) ---- */
+  @media (max-height: 520px) and (orientation: landscape) {
+    header { padding-top: calc(6px + var(--st)); }
+    header p { display: none; }
+    .tabs { margin: 4px 0 8px; }
+    .viewer { max-height: calc(var(--vh) * 78); }
+    #qr { max-height: calc(var(--vh) * 80); }
+  }
 </style>
 </head>
 <body>
@@ -107,12 +161,12 @@
             </select>
           </label>
           <div class="row">
-            <label class="field">화면당 QR 개수
+            <label class="field">화면당 QR 개수 (화면 모양에 맞춰 자동 배치)
               <select id="layout">
                 <option value="1x1">1개</option>
-                <option value="2x1" selected>2개 (가로)</option>
-                <option value="3x1">3개 (가로)</option>
-                <option value="2x2">4개 (2×2)</option>
+                <option value="2x1" selected>2개</option>
+                <option value="3x1">3개</option>
+                <option value="2x2">4개</option>
               </select>
             </label>
             <label class="field">QR 한 장당 데이터
@@ -138,11 +192,8 @@
             </label>
           </div>
           <label class="check" style="margin-top:10px"><input type="checkbox" id="compress" checked> 압축 (텍스트류에 효과, ZIP·PDF는 자동 생략)</label>
-          <div class="row" style="margin-top:12px">
-            <button class="btn" id="btnPlay" disabled>▶ 재생</button>
-            <button class="btn ghost" id="btnFull" disabled>전체 화면</button>
-          </div>
           <div class="stats" id="sendStats"></div>
+          <div id="sizeWarn"></div>
           <div class="engine" id="engineSend"></div>
         </div>
         <div class="card">
@@ -159,8 +210,13 @@
       <div class="qrcol hidden" id="qrcol">
         <div class="qrwrap" id="qrwrap">
           <canvas id="qr" width="400" height="400"></canvas>
+          <button class="fs-exit" id="btnFsExit" type="button">✕ 닫기</button>
         </div>
-        <p class="muted" style="text-align:center">받는 쪽 폰에서 <b>받기</b> 탭을 열고 이 화면을 비추세요. QR이 2개 이상이면 <b>폰을 가로로</b> 들고 전체가 들어오게 맞추세요. 화면 밝기를 최대로 올리면 잘 읽힙니다.</p>
+        <div class="controls">
+          <button class="btn" id="btnPlay" disabled>▶ 재생</button>
+          <button class="btn ghost" id="btnFull" disabled>⛶ 전체 화면</button>
+        </div>
+        <p class="muted qrnote">받는 쪽 기기에서 <b>받기</b> 탭을 열고 이 화면을 비추세요. QR이 모두 화면에 들어오게 맞추고, 보내는 화면 밝기를 최대로 올리면 잘 읽힙니다.</p>
       </div>
     </div>
   </section>
@@ -177,9 +233,9 @@
       <div id="camMsg"></div>
       <div class="engine" id="engine">해독기 준비 중…</div>
       <div class="viewer hidden" id="viewer" style="margin-top:12px">
-        <video id="video" playsinline muted></video>
+        <video id="video" playsinline webkit-playsinline muted autoplay></video>
         <div class="flash" id="flash"></div>
-        <div class="hint" id="hint">보내는 화면의 QR이 모두 들어오게 맞춰주세요 · QR이 여러 개면 폰을 가로로</div>
+        <div class="hint" id="hint">보내는 화면의 QR이 모두 들어오게 맞춰주세요</div>
       </div>
     </div>
     <div class="card">
@@ -696,7 +752,63 @@
     fastest: { layout: '2x1', blockSize: 2000, fps: 15 },
     exp:     { layout: '3x1', blockSize: 800,  fps: 15 }
   };
-  function layoutDims() { var p = $('#layout').value.split('x'); return { cols: +p[0], rows: +p[1], G: p[0] * p[1] }; }
+  function layoutDims() { var p = $('#layout').value.split('x'); return { G: p[0] * p[1] }; }
+
+  // ---- 화면 모양에 맞는 격자 배치 (폴더블을 접고 펴거나 기기를 돌리면 다시 계산) ----
+  function isFs() { return !!(document.fullscreenElement || document.webkitFullscreenElement) || $('#qrwrap').classList.contains('pseudo-fs'); }
+  function availArea() {
+    var vv = window.visualViewport, vw = vv ? vv.width : window.innerWidth, vh = vv ? vv.height : window.innerHeight;
+    if (isFs()) {
+      var fw = $('#qrwrap'), cs = getComputedStyle(fw);
+      return { w: fw.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+               h: fw.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) };
+    }
+    var wrap = $('#qrwrap'), w = (wrap.clientWidth || vw) - 16;
+    var cssMax = parseFloat(getComputedStyle($('#qr')).maxHeight);
+    return { w: Math.max(w, 100), h: isFinite(cssMax) ? cssMax : vh * 0.72 };
+  }
+  function candidates(G) {
+    if (G === 1) return [[1, 1]];
+    if (G === 2) return [[2, 1], [1, 2]];
+    if (G === 3) return [[3, 1], [1, 3]];
+    return [[2, 2], [4, 1], [1, 4]];
+  }
+  function moduleCount() { return S.typeNumber * 4 + 17; }
+  function bestArrangement(G) {
+    var n = moduleCount(), cell = n + QUIET * 2, a = availArea(), best = null;
+    candidates(G).forEach(function (c) {
+      var tw = c[0] * cell + (c[0] - 1) * GAP, th = c[1] * cell + (c[1] - 1) * GAP;
+      var sc = Math.min(a.w / tw, a.h / th);
+      if (!best || sc > best.scale + 1e-6) best = { cols: c[0], rows: c[1], scale: sc };
+    });
+    return best;
+  }
+  function arrange(redraw) {
+    if (!S.enc) return;
+    var b = bestArrangement(S.G);
+    var changed = b.cols !== S.cols || b.rows !== S.rows;
+    S.cols = b.cols; S.rows = b.rows;
+    if (changed && redraw) drawScreen(Math.max(0, S.idx - 1));
+    updateSizeInfo();
+  }
+  // 실제로 화면에 보이는 QR 한 칸의 크기(CSS px) — 너무 작으면 카메라가 못 읽는다
+  function updateSizeInfo() {
+    if (!S.enc) return;
+    var r = qrCanvas.getBoundingClientRect();
+    if (!r.width) return;
+    var px = Math.min(r.width / qrCanvas.width, r.height / qrCanvas.height) * MODULE_PX;
+    S.modulePx = px;
+    var warn = '';
+    if (px < 2.5) warn = 'QR 한 칸이 ' + px.toFixed(1) + 'px로 작아요. ' + (isFs() ? '' : '<b>전체 화면</b>을 쓰거나 ') + '화면당 QR 개수 또는 한 장당 데이터를 줄이세요. 폰 화면으로 보낼 때는 <b>안정</b> 프리셋을 권장해요.';
+    msg($('#sizeWarn'), 'warn', warn);
+  }
+  var resizeTimer = 0;
+  function onViewportChange() { clearTimeout(resizeTimer); resizeTimer = setTimeout(function () { arrange(true); }, 120); }
+  window.addEventListener('resize', onViewportChange);
+  window.addEventListener('orientationchange', onViewportChange);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportChange);
+  document.addEventListener('fullscreenchange', onViewportChange);
+  document.addEventListener('webkitfullscreenchange', onViewportChange);
   $('#preset').addEventListener('change', function () {
     var pr = PRESETS[this.value]; if (!pr) return;
     $('#layout').value = pr.layout; $('#blockSize').value = String(pr.blockSize); $('#fps').value = String(pr.fps);
@@ -711,6 +823,11 @@
   });
   function applyLayoutClass() { $('#tab-send').classList.toggle('wide', layoutDims().G > 1); }
   $('#layout').addEventListener('change', function () { applyLayoutClass(); if (S.file) prepare(); });
+  // 폰 크기 화면(터치 + 긴 변 1000px 미만)에서 보낼 때는 QR 칸이 작아지므로 안정 프리셋을 기본으로
+  if (window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.max(screen.width, screen.height) < 1000) {
+    $('#preset').value = 'stable';
+    var pr0 = PRESETS.stable; $('#layout').value = pr0.layout; $('#blockSize').value = String(pr0.blockSize); $('#fps').value = String(pr0.fps);
+  }
   applyLayoutClass();
 
   var drop = $('#drop'), fileInput = $('#file');
@@ -740,12 +857,14 @@
     probe.addData(toBinStr(S.enc.frame(0)), 'Byte');
     probe.make();
     S.typeNumber = (probe.getModuleCount() - 17) / 4;
-    var d = layoutDims(); S.cols = d.cols; S.rows = d.rows; S.G = d.G;
+    S.G = layoutDims().G; S.cols = 0; S.rows = 0;
     S.idx = 0;
     selfReset();
-    drawScreen(0);
-    $('#btnPlay').disabled = false; $('#btnFull').disabled = false;
     $('#qrcol').classList.remove('hidden');
+    arrange(false);
+    drawScreen(0);
+    updateSizeInfo();
+    $('#btnPlay').disabled = false; $('#btnFull').disabled = false;
     updateSendStats();
     if (wasPlaying) play();
   }
@@ -777,7 +896,8 @@
       ['원본 크기', fmtBytes(e.originalSize)],
       ['전송 데이터' + (e.flags & 1 ? ' (압축됨)' : ''), fmtBytes(e.L)],
       ['블록 수 N', e.N.toLocaleString() + '개'],
-      ['QR 버전 × 화면당', 'v' + S.typeNumber + ' × ' + G + '개'],
+      ['QR 버전 × 화면당', 'v' + S.typeNumber + ' × ' + G + '개' + (G > 1 ? ' (' + (S.cols > S.rows ? '가로' : S.cols === S.rows ? '2×2' : '세로') + ')' : '')],
+      ['QR 한 칸 크기', S.modulePx ? S.modulePx.toFixed(1) + 'px' : '—'],
       ['필요한 화면 수', screens.toLocaleString() + '장'],
       ['최소 시간 (놓침 0%)', fmtSec(screens / fps)],
       ['예상 시간 (놓침 20%)', fmtSec(screens / fps / 0.8)]
@@ -815,10 +935,31 @@
     if (S.wake) { S.wake.release().catch(function () {}); S.wake = null; }
   }
   $('#btnPlay').addEventListener('click', function () { S.playing ? stop() : play(); });
-  $('#btnFull').addEventListener('click', function () {
+  // iPhone Safari는 영상 외 요소의 전체 화면을 지원하지 않아서, 화면을 덮는 고정 레이어로 대체한다
+  function pseudoFs(on) {
+    $('#qrwrap').classList.toggle('pseudo-fs', on);
+    document.body.classList.toggle('fs-lock', on);
+    if (on) window.scrollTo(0, 0);
+    onViewportChange();
+  }
+  function enterFs() {
     var el = $('#qrwrap');
-    (el.requestFullscreen || el.webkitRequestFullscreen || function () {}).call(el);
-  });
+    var req = (document.fullscreenEnabled || document.webkitFullscreenEnabled) && (el.requestFullscreen || el.webkitRequestFullscreen);
+    if (!req) { pseudoFs(true); return; }
+    try {
+      var p = req.call(el);
+      if (p && p.catch) p.catch(function () { pseudoFs(true); });
+    } catch (e) { pseudoFs(true); }
+  }
+  function exitFs() {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {}
+    }
+    if ($('#qrwrap').classList.contains('pseudo-fs')) pseudoFs(false);
+  }
+  $('#btnFull').addEventListener('click', function () { isFs() ? exitFs() : enterFs(); });
+  $('#btnFsExit').addEventListener('click', function (e) { e.stopPropagation(); exitFs(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('#qrwrap').classList.contains('pseudo-fs')) pseudoFs(false); });
 
   // ---------------- 자가 검증 ----------------
   var T = { dec: null, start: 0, done: false, decoded: 0, attempted: 0, failed: 0 };
@@ -878,6 +1019,10 @@
   var R = { dec: AQR.createDecoder(), stream: null, raf: 0, start: 0, done: false, rateEma: 0, lastRank: 0, lastT: 0,
             fpsCount: 0, fpsT: 0, fps: 0, url: null };
   var video = $('#video');
+  // 카메라 영상의 실제 비율에 맞춰 미리보기 상자를 조정 (세로로 든 폰은 세로 영상)
+  function fitViewer() { if (video.videoWidth && video.videoHeight) $('#viewer').style.aspectRatio = video.videoWidth + ' / ' + video.videoHeight; }
+  video.addEventListener('loadedmetadata', fitViewer);
+  video.addEventListener('resize', fitViewer);
 
   function recvReset() {
     R.dec.reset(); R.done = false; R.start = 0; R.rateEma = 0; R.lastRank = 0; R.lastT = 0; R.progKnown = 0; R.progT = 0; R.progDup = 0;
@@ -979,7 +1124,13 @@
     }
     var track = R.stream.getVideoTracks()[0];
     try { await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
+    track.addEventListener('ended', function () {
+      if (!R.stream) return;
+      stopCamera();
+      if (!R.done) msg($('#camMsg'), 'warn', '카메라가 중지됐어요 (다른 앱으로 전환, 기기 접기 등). <b>📷 카메라 시작</b>을 다시 누르면 이어서 받아요. 받은 데이터는 그대로 남아 있어요.');
+    });
     video.srcObject = R.stream;
+    if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { R.wake = w; }).catch(function () {});
     await video.play().catch(function () {});
     $('#viewer').classList.remove('hidden'); $('#btnCam').classList.add('hidden'); $('#btnCamStop').classList.remove('hidden');
     if (!R.dec.stats()) msg($('#recvMsg'), 'info', 'QR을 찾는 중…');
@@ -997,6 +1148,7 @@
     cancelAnimationFrame(R.raf);
     if (R.stream) { R.stream.getTracks().forEach(function (t) { t.stop(); }); R.stream = null; }
     video.srcObject = null;
+    if (R.wake) { R.wake.release().catch(function () {}); R.wake = null; }
     $('#viewer').classList.add('hidden'); $('#btnCam').classList.remove('hidden'); $('#btnCamStop').classList.add('hidden');
   }
 
