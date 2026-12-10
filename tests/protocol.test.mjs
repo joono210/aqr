@@ -87,3 +87,20 @@ const manifest=JSON.parse(readFileSync(new URL('../manifest.webmanifest',import.
 assert.equal(manifest.scope,'./');
 assert.equal(manifest.start_url,'./');
 console.log('PWA checks passed');
+
+for(const file of ['sender.html','sender-optical-test.html']){
+  const sender=readFileSync(new URL('../'+file,import.meta.url),'utf8');
+  const ss=[...sender.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)];
+  for(const [,attrs,code] of ss) if(!attrs.includes('application/octet-stream')) new vm.Script(code);
+  for(const id of ['lib-aqr','lib-qrgen']) assert.equal(ss.find(x=>x[1].includes(id))[2],scripts.find(x=>x[1].includes(id))[2]);
+  assert.ok(!sender.includes('id="tab-recv"'));
+  assert.ok(!sender.includes('getUserMedia'));
+  assert.ok(!sender.includes('serviceWorker.register'));
+  assert.ok(!/<script[^>]+\bsrc=/.test(sender));
+  assert.ok(!/<link[^>]+rel="manifest"/.test(sender));
+  const app=ss.find(x=>x[1]==='')[2], original=scripts.find(x=>x[1]==='')[2];
+  const senderFunctions=code=>code.slice(code.indexOf('  var S = { generation:'),code.indexOf('  // ---------------- 자가 검증'));
+  assert.equal(senderFunctions(app),senderFunctions(original));
+  assert.ok(!sender.includes("$('#engine').textContent"));
+  console.log(file+' syntax, offline and sender compatibility checks passed');
+}
