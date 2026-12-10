@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f7f9">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="format-detection" content="telephone=no">
+<title>AQR · 오프라인 송신기</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --ink: #14171c; --muted: #6b7280; --line: #e5e7eb;
+    --accent: #2563eb; --accent-ink: #fff; --ok: #059669; --bad: #dc2626; --warn: #d97706;
+    --radius: 14px;
+    --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px);
+    --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
+    --vh: 1vh;
+  }
+  @supports (height: 1dvh) { :root { --vh: 1dvh; } }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", system-ui, sans-serif; }
+  body { overflow-x: hidden; }
+  header { padding: calc(14px + var(--st)) calc(16px + var(--sr)) 4px calc(16px + var(--sl)); max-width: 1100px; margin: 0 auto; }
+  header h1 { font-size: 20px; margin: 0; letter-spacing: -0.02em; }
+  header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 4px calc(16px + var(--sr)) calc(32px + var(--sb)) calc(16px + var(--sl)); }
+  .tabs { display: flex; gap: 6px; margin: 8px 0 14px; background: #eceef2; padding: 4px; border-radius: 12px;
+    position: sticky; top: calc(6px + var(--st)); z-index: 20; box-shadow: 0 2px 10px rgba(0,0,0,.05); }
+  .tabs button { flex: 1; border: 0; background: transparent; padding: 10px 6px; min-height: 44px; border-radius: 9px; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; }
+  .tabs button[aria-selected="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; min-width: 0; }
+  .card h2 { font-size: 15px; margin: 0 0 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 140px; flex: 1; }
+  /* iOS는 16px 미만 입력란을 탭하면 화면을 확대하므로 16px 고정 */
+  select, input, button { font: inherit; }
+  select { font-size: 16px; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); width: 100%; max-width: 100%; }
+  input[type=range] { width: 100%; min-height: 32px; }
+  input[type=checkbox] { width: 20px; height: 20px; flex: none; }
+  a.btn { text-decoration: none; display: inline-flex; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: var(--accent); color: var(--accent-ink); font-weight: 600; padding: 10px 16px; min-height: 44px; border-radius: 10px; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .btn.secondary { background: #eef2ff; color: var(--accent); }
+  .btn.ghost { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .drop { border: 2px dashed #c7cdd6; border-radius: var(--radius); padding: 24px 14px; text-align: center; color: var(--muted); cursor: pointer; transition: .15s; touch-action: manipulation; }
+  .drop.over { border-color: var(--accent); background: #eff6ff; color: var(--accent); }
+  .drop strong { color: var(--ink); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 10px; }
+  .stat { background: #f8fafc; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+  .stat b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; line-height: 1.35; }
+  .stat span { font-size: 11px; color: var(--muted); }
+
+  /* ---- QR 표시 ---- */
+  .qrwrap { position: relative; background: #fff; display: flex; justify-content: center; align-items: center; padding: 8px; border-radius: var(--radius); border: 1px solid var(--line); }
+  #qr { width: 100%; height: auto; max-height: calc(var(--vh) * 72); object-fit: contain; image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+  .qrwrap:fullscreen { background: #fff; border: 0; border-radius: 0; padding: 0; }
+  .qrwrap:fullscreen #qr { width: 100vw; height: 100vh; max-height: none; }
+  .qrwrap:-webkit-full-screen { background: #fff; width: 100%; height: 100%; }
+  .qrwrap:-webkit-full-screen #qr { width: 100vw; height: 100vh; max-height: none; }
+  /* 전체 화면 API가 없는 iPhone Safari용 대체 전체 화면 */
+  .qrwrap.pseudo-fs { position: fixed; inset: 0; z-index: 1000; border: 0; border-radius: 0;
+    padding: var(--st) var(--sr) calc(56px + var(--sb)) var(--sl); }
+  .qrwrap:fullscreen { padding-bottom: 56px; }
+  .qrwrap.pseudo-fs #qr { width: 100%; height: 100%; max-height: none; }
+  body.fs-lock { overflow: hidden; }
+  /* 닫기 버튼은 QR 바깥의 아래쪽 띠에 둔다 (QR 모서리의 위치 표시 사각형을 가리면 인식이 안 됨) */
+  .fs-exit { display: none; position: absolute; bottom: calc(8px + var(--sb)); left: 50%; transform: translateX(-50%); z-index: 2;
+    background: rgba(17,24,39,.72); color: #fff; border: 0; border-radius: 99px; padding: 8px 14px; font-size: 14px; font-weight: 600; min-height: 40px; }
+  .qrwrap.pseudo-fs .fs-exit, .qrwrap:fullscreen .fs-exit { display: block; }
+  .controls { display: flex; gap: 10px; margin-top: 10px; }
+  .controls .btn { flex: 1; }
+  .qrnote { text-align: center; margin: 8px 4px 0; }
+  #tab-send.wide .grid2 { grid-template-columns: 1fr; }
+  #tab-send.wide .qrcol { order: -1; }
+  .engine { font-size: 12px; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 99px; background: #eef2ff; color: var(--accent); margin-left: 6px; vertical-align: 1px; }
+  .bar { height: 12px; background: #e5e7eb; border-radius: 99px; overflow: hidden; margin-top: 10px; }
+  .bar > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #2563eb, #06b6d4); transition: width .2s; }
+  .bar.done > i { background: var(--ok); }
+
+  /* ---- 카메라 ---- */
+  .viewer { position: relative; background: #000; border-radius: var(--radius); overflow: hidden; aspect-ratio: 4/3; width: 100%; max-height: calc(var(--vh) * 62); margin-left: auto; margin-right: auto; }
+  .viewer video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .viewer .flash { position: absolute; inset: 0; border: 6px solid transparent; border-radius: var(--radius); pointer-events: none; transition: border-color .12s; }
+  .viewer .flash.hit { border-color: rgba(16,185,129,.9); }
+  .viewer .hint { position: absolute; left: 8px; right: 8px; bottom: 10px; text-align: center; color: #fff; font-size: 13px; text-shadow: 0 1px 2px #000; }
+  .msg { padding: 10px 12px; border-radius: 10px; font-size: 14px; margin-top: 10px; overflow-wrap: anywhere; }
+  .msg.ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+  .msg.bad { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+  .msg.info { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
+  .msg.warn { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .hidden { display: none !important; }
+  details summary { cursor: pointer; font-weight: 600; padding: 4px 0; min-height: 32px; }
+  details p, details li { color: #374151; font-size: 14px; }
+  code { background: #f1f5f9; padding: 1px 5px; border-radius: 5px; font-size: 13px; overflow-wrap: anywhere; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .grid2 > * { min-width: 0; }
+  @media (min-width: 900px) { .grid2 { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } }
+  @media (max-width: 899px) { .qrcol { order: -1; } }
+  .check { display: flex; gap: 10px; align-items: center; font-size: 14px; min-height: 36px; }
+
+  /* ---- 좁은 화면 (폰 세로, 폴더블 바깥 화면) ---- */
+  @media (max-width: 520px) {
+    header h1 { font-size: 18px; }
+    header p { font-size: 12px; }
+    main { padding-left: calc(10px + var(--sl)); padding-right: calc(10px + var(--sr)); }
+    .card { padding: 14px 12px; }
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stat b { font-size: 15px; }
+    .row > .btn, .row > label.btn { flex: 1 1 auto; }
+    label.field { min-width: 100%; }
+  }
+  /* ---- 가로로 눕힌 폰 (높이가 낮음) ---- */
+  @media (max-height: 520px) and (orientation: landscape) {
+    header { padding-top: calc(6px + var(--st)); }
+    header p { display: none; }
+    .tabs { margin: 4px 0 8px; }
+    .viewer { max-height: calc(var(--vh) * 78); }
+    #qr { max-height: calc(var(--vh) * 80); }
+  }
+  /* Product polish — preserve the high-contrast QR canvas. */
+  :root { --bg:#f4f6fa; --ink:#172033; --muted:#596579; --line:#dce2eb; --radius:16px; }
+  header { padding-top:calc(24px + var(--st)); }
+  header h1 { font-size:24px; font-weight:800; }
+  header p { margin-top:5px; }
+  .card { box-shadow:0 2px 10px #17203306; }
+  .tabs { margin-top:14px; }
+  .drop { background:#f8faff; border-color:#a7b8da; }
+  .drop:hover { border-color:var(--accent); }
+  :focus-visible { outline:3px solid #93b4ff; outline-offset:3px; }
+  .btn { transition:background .15s; }
+  .statusline { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin:0 0 8px; font-size:13px; color:var(--muted); }
+  #recvPercent { font-size:24px; font-weight:750; color:var(--ink); font-variant-numeric:tabular-nums; }
+  #fileInfo { overflow-wrap:anywhere; }
+  #sendAdvanced > summary { margin-top:10px; }
+  #dlLink { max-width:100%; overflow-wrap:anywhere; white-space:normal; text-align:center; }
+  @media(max-width:520px){header h1{font-size:21px} .card{border-radius:12px} .controls{flex-wrap:wrap}}
+  @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>AQR <span class="muted">오프라인 송신기</span></h1>
+  <p>PC에서 파일을 QR로 보내고 휴대폰 또는 태블릿의 기존 AQR로 받으세요. 이 페이지는 인터넷 없이 실행됩니다.</p>
+</header>
+<main>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="send" aria-selected="true">보내기</button>
+    <button role="tab" data-tab="about" aria-selected="false">원리</button>
+  </div>
+
+  <!-- ===================== 보내기 ===================== -->
+  <section id="tab-send">
+    <div class="grid2">
+      <div>
+        <div class="card">
+          <h2>1. 파일 선택</h2>
+          <div class="drop" id="drop" tabindex="0">
+            <strong>여기를 눌러 파일 선택</strong> 또는 끌어다 놓기<br>
+            <span class="muted">여러 파일 선택 가능 · ZIP 포함 최대 4MiB</span>
+          </div>
+          <input type="file" id="file" class="hidden" multiple>
+          <div id="fileInfo" class="muted" style="margin-top:8px" role="status"></div><div id="fileMsg" role="alert"></div><div id="batchInfo" class="muted"></div>
+        </div>
+        <div class="card">
+          <h2>2. 설정</h2>
+          <label class="field" style="margin-bottom:10px">프리셋
+            <select id="preset">
+              <option value="auto" selected>자동 추천 — 화면 및 기기 성능 기준</option>
+              <option value="stable">안정 — QR 1개 · 800B · 12장/초</option>
+              <option value="fast">고속 (추천) — QR 2개 · 1400B · 15장/초</option>
+              <option value="fastest">최고속 — QR 2개 · 2000B · 15장/초 (밝고 흔들림 없을 때)</option>
+              <option value="exp">실험 — QR 3개 · 800B · 15장/초</option>
+              <option value="custom">직접 설정</option>
+            </select>
+          </label>
+          <details id="sendAdvanced"><summary>세부 전송 설정</summary><div class="row">
+            <label class="field">화면당 QR 개수 (화면 모양에 맞춰 자동 배치)
+              <select id="layout">
+                <option value="1x1">1개</option>
+                <option value="2x1" selected>2개</option>
+                <option value="3x1">3개</option>
+                <option value="2x2">4개</option>
+              </select>
+            </label>
+            <label class="field">QR 한 장당 데이터
+              <select id="blockSize">
+                <option value="300">300 B · 쉬움 (작은 QR)</option>
+                <option value="500">500 B</option>
+                <option value="800">800 B · 기본</option>
+                <option value="1000">1000 B</option>
+                <option value="1400" selected>1400 B · 고속</option>
+                <option value="2000">2000 B · 어려움 (촘촘함)</option>
+              </select>
+            </label>
+            <label class="field">초당 장면 수
+              <select id="fps">
+                <option value="5">5장/초</option>
+                <option value="8">8장/초</option>
+                <option value="10">10장/초</option>
+                <option value="12">12장/초</option>
+                <option value="15" selected>15장/초 · 권장 최대</option>
+                <option value="20">20장/초</option>
+                <option value="30">30장/초</option>
+              </select>
+            </label>
+          </div>
+          <label class="check" style="margin-top:10px"><input type="checkbox" id="compress" checked> 자동 압축 (용량이 5% 이상 줄어들 때 적용)</label></details>
+          <div class="stats" id="sendStats"></div>
+          <div id="sizeWarn"></div>
+          <div class="engine" id="genEngine"></div>
+        </div>
+        <div class="card">
+          <details><summary>고급 · 데이터 복원 자가 검증</summary>
+          <label class="check"><input type="checkbox" id="selfTest"> 보낸 데이터 프레임을 일부 누락시켜 원본 복원 검증 (QR 이미지 해독 제외)</label>
+          <label class="field" style="margin-top:8px">일부러 놓칠 장면 비율: <b id="lossVal">20%</b>
+            <input type="range" id="loss" min="0" max="60" step="5" value="20">
+          </label>
+          <div class="bar" id="selfBar"><i></i></div>
+          <div class="stats" id="selfStats"></div>
+          <div id="selfMsg"></div></details>
+        </div>
+      </div>
+      <div class="qrcol hidden" id="qrcol">
+        <div class="qrwrap" id="qrwrap">
+          <canvas id="qr" width="400" height="400"></canvas>
+          <button class="fs-exit" id="btnFsExit" type="button">✕ 닫기</button>
+        </div>
+        <div class="controls">
+          <button class="btn" id="btnPlay" disabled>▶ 재생</button>
+          <button class="btn ghost" id="btnFull" disabled>⛶ 전체 화면</button>
+        </div>
+        <p class="muted qrnote" id="sendHint">받는 기기에서 QR 전체를 촬영하세요. 수신 완료 후 이 화면에서 전송을 멈추세요.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 원리 ===================== -->
+  <section id="tab-about" class="hidden">
+    <div class="card">
+      <details open>
+        <summary>어떻게 1MB를 QR로 보내나요?</summary>
+        <ul>
+          <li>QR 한 장에는 최대 약 2.9KB만 들어갑니다. 그래서 파일을 <b>K바이트 블록 N개</b>로 나누고, 프레임마다 QR 한 장씩 빠르게 바꿔 보여줍니다.</li>
+          <li>단순히 1, 2, 3… 순서로 보내면 한 장만 놓쳐도 다음 바퀴까지 기다려야 합니다. 그래서 <b>파운틴 코드</b>를 씁니다.</li>
+          <li>첫 바퀴는 원본 블록을 그대로 보내고, 이후 프레임은 매번 무작위로 고른 블록들을 <b>XOR</b>한 값을 보냅니다. 어떤 블록을 섞었는지는 프레임 헤더의 <b>시드</b>로 재현합니다.</li>
+          <li>받는 쪽은 프레임이 올 때마다 GF(2) 위의 <b>가우스 소거</b>로 연립방정식의 랭크를 올립니다. 서로 다른 프레임이 <b>N개 이상의 독립적인 정보</b>가 모이면 순서와 무관하게 원본이 풀립니다.</li>
+          <li>마지막으로 <b>CRC32</b>로 원본과 같은지 검증하고 파일로 저장합니다.</li>
+        </ul>
+      </details>
+      <details>
+        <summary>고속 모드: 한 화면에 QR 여러 개</summary>
+        <ul>
+          <li>QR 한 장 용량(최대 2.9KB)과 카메라 속도(초당 30장, 화면은 15장 정도까지)가 한계라서, <b>한 화면에 QR을 2~4개</b> 띄워 장면당 데이터를 늘립니다.</li>
+          <li>해독기는 한 이미지에서 QR 여러 개를 한 번에 찾는 <b>zxing-cpp(WebAssembly)</b>를 Web Worker 여러 개에서 병렬로 돌립니다. 지원하지 않는 브라우저에서는 jsQR로 자동 전환합니다.</li>
+          <li>QR이 많을수록 하나하나가 작아져 인식률이 떨어집니다. 카메라 흐림·기울기를 흉내 낸 시뮬레이션에서 <b>QR 2개 × 1400B</b>가 나쁜 조건에서도 90% 이상 읽혀 기본값이 되었습니다.</li>
+        </ul>
+      </details>
+      <details>
+        <summary>프레임 구조 (17바이트 헤더 + 데이터 + 4바이트 검사값)</summary>
+        <p><code>'AQ'</code>(2) · 버전/플래그(1) · 페이로드 길이(4) · 블록 크기 K(2) · 파일 CRC32(4) · 시드(4) · 데이터(K) · <b>프레임 CRC32(4)</b></p>
+        <p>프레임 CRC는 화면이 바뀌는 순간에 찍혀 잘못 해독된 QR이 복원 계산에 섞이는 것을 막습니다.</p>
+        <p>페이로드 = 파일명 길이(2) + 파일명(UTF-8) + 파일 바이트. 압축을 켜면 deflate로 5% 이상 줄어들 때만 적용합니다.</p>
+      </details>
+      <details>
+        <summary>예상 시간</summary>
+        <p>필요한 화면 수 ≈ N ÷ 화면당 QR 수 ÷ (1 − 놓친 비율). 예) 일반 ZIP으로 묶은 자바 소스 약 310KB → 고속(2개 × 1400B, 15장/초)이면 누락이 없으면 약 8초, 안정 모드에서는 약 33초이며, 실제로는 인식 누락과 연산 시간에 따라 더 길어집니다.</p>
+      </details>
+      <details>
+        <summary>사용 환경</summary>
+        <ul>
+          <li>이 송신기는 로컬 HTML 파일로 열 수 있으며, 수신 기기에서 기존 AQR의 받기 기능을 사용합니다.</li>
+          <li>수신 기기가 인터넷을 사용할 수 없다면 기존 AQR을 미리 오프라인 실행 가능한 상태로 준비하세요.</li>
+          <li>모든 처리는 브라우저 안에서만 일어나며 파일이 서버로 전송되지 않습니다.</li>
+        </ul>
+      </details>
+    </div>
+  </section>
+</main>
+
+<!-- ===== 라이브러리 (인라인) ===== -->
+<script id="lib-qrgen">var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],f={},c=function(t,r){o=function(t){for(var r=new Array(t),e=0;e<t;e+=1){r[e]=new Array(t);for(var n=0;n<t;n+=1)r[e][n]=null}return r}(i=4*e+17),l(0,0),l(i-7,0),l(0,i-7),s(),h(),d(t,r),e>=7&&v(t),null==a&&(a=p(e,n,u)),w(a,r)},l=function(t,r){for(var e=-1;e<=7;e+=1)if(!(t+e<=-1||i<=t+e))for(var n=-1;n<=7;n+=1)r+n<=-1||i<=r+n||(o[t+e][r+n]=0<=e&&e<=6&&(0==n||6==n)||0<=n&&n<=6&&(0==e||6==e)||2<=e&&e<=4&&2<=n&&n<=4)},h=function(){for(var t=8;t<i-8;t+=1)null==o[t][6]&&(o[t][6]=t%2==0);for(var r=8;r<i-8;r+=1)null==o[6][r]&&(o[6][r]=r%2==0)},s=function(){for(var t=B.getPatternPosition(e),r=0;r<t.length;r+=1)for(var n=0;n<t.length;n+=1){var i=t[r],a=t[n];if(null==o[i][a])for(var u=-2;u<=2;u+=1)for(var f=-2;f<=2;f+=1)o[i+u][a+f]=-2==u||2==u||-2==f||2==f||0==u&&0==f}},v=function(t){for(var r=B.getBCHTypeNumber(e),n=0;n<18;n+=1){var a=!t&&1==(r>>n&1);o[Math.floor(n/3)][n%3+i-8-3]=a}for(n=0;n<18;n+=1){a=!t&&1==(r>>n&1);o[n%3+i-8-3][Math.floor(n/3)]=a}},d=function(t,r){for(var e=n<<3|r,a=B.getBCHTypeInfo(e),u=0;u<15;u+=1){var f=!t&&1==(a>>u&1);u<6?o[u][8]=f:u<8?o[u+1][8]=f:o[i-15+u][8]=f}for(u=0;u<15;u+=1){f=!t&&1==(a>>u&1);u<8?o[8][i-u-1]=f:u<9?o[8][15-u-1+1]=f:o[8][15-u-1]=f}o[i-8][8]=!t},w=function(t,r){for(var e=-1,n=i-1,a=7,u=0,f=B.getMaskFunction(r),c=i-1;c>0;c-=2)for(6==c&&(c-=1);;){for(var g=0;g<2;g+=1)if(null==o[n][c-g]){var l=!1;u<t.length&&(l=1==(t[u]>>>a&1)),f(n,c-g)&&(l=!l),o[n][c-g]=l,-1==(a-=1)&&(u+=1,a=7)}if((n+=e)<0||i<=n){n-=e,e=-e;break}}},p=function(t,r,e){for(var n=A.getRSBlocks(t,r),o=b(),i=0;i<e.length;i+=1){var a=e[i];o.put(a.getMode(),4),o.put(a.getLength(),B.getLengthInBits(a.getMode(),t)),a.write(o)}var u=0;for(i=0;i<n.length;i+=1)u+=n[i].dataCount;if(o.getLengthInBits()>8*u)throw"code length overflow. ("+o.getLengthInBits()+">"+8*u+")";for(o.getLengthInBits()+4<=8*u&&o.put(0,4);o.getLengthInBits()%8!=0;)o.putBit(!1);for(;!(o.getLengthInBits()>=8*u||(o.put(236,8),o.getLengthInBits()>=8*u));)o.put(17,8);return function(t,r){for(var e=0,n=0,o=0,i=new Array(r.length),a=new Array(r.length),u=0;u<r.length;u+=1){var f=r[u].dataCount,c=r[u].totalCount-f;n=Math.max(n,f),o=Math.max(o,c),i[u]=new Array(f);for(var g=0;g<i[u].length;g+=1)i[u][g]=255&t.getBuffer()[g+e];e+=f;var l=B.getErrorCorrectPolynomial(c),h=k(i[u],l.getLength()-1).mod(l);for(a[u]=new Array(l.getLength()-1),g=0;g<a[u].length;g+=1){var s=g+h.getLength()-a[u].length;a[u][g]=s>=0?h.getAt(s):0}}var v=0;for(g=0;g<r.length;g+=1)v+=r[g].totalCount;var d=new Array(v),w=0;for(g=0;g<n;g+=1)for(u=0;u<r.length;u+=1)g<i[u].length&&(d[w]=i[u][g],w+=1);for(g=0;g<o;g+=1)for(u=0;u<r.length;u+=1)g<a[u].length&&(d[w]=a[u][g],w+=1);return d}(o,n)};f.addData=function(t,r){var e=null;switch(r=r||"Byte"){case"Numeric":e=M(t);break;case"Alphanumeric":e=x(t);break;case"Byte":e=m(t);break;case"Kanji":e=L(t);break;default:throw"mode:"+r}u.push(e),a=null},f.isDark=function(t,r){if(t<0||i<=t||r<0||i<=r)throw t+","+r;return o[t][r]},f.getModuleCount=function(){return i},f.make=function(){if(e<1){for(var t=1;t<40;t++){for(var r=A.getRSBlocks(t,n),o=b(),i=0;i<u.length;i++){var a=u[i];o.put(a.getMode(),4),o.put(a.getLength(),B.getLengthInBits(a.getMode(),t)),a.write(o)}var g=0;for(i=0;i<r.length;i++)g+=r[i].dataCount;if(o.getLengthInBits()<=8*g)break}e=t}c(!1,function(){for(var t=0,r=0,e=0;e<8;e+=1){c(!0,e);var n=B.getLostPoint(f);(0==e||t>n)&&(t=n,r=e)}return r}())},f.createTableTag=function(t,r){t=t||2;var e="";e+='<table style="',e+=" border-width: 0px; border-style: none;",e+=" border-collapse: collapse;",e+=" padding: 0px; margin: "+(r=void 0===r?4*t:r)+"px;",e+='">',e+="<tbody>";for(var n=0;n<f.getModuleCount();n+=1){e+="<tr>";for(var o=0;o<f.getModuleCount();o+=1)e+='<td style="',e+=" border-width: 0px; border-style: none;",e+=" border-collapse: collapse;",e+=" padding: 0px; margin: 0px;",e+=" width: "+t+"px;",e+=" height: "+t+"px;",e+=" background-color: ",e+=f.isDark(n,o)?"#000000":"#ffffff",e+=";",e+='"/>';e+="</tr>"}return e+="</tbody>",e+="</table>"},f.createSvgTag=function(t,r,e,n){var o={};"object"==typeof arguments[0]&&(t=(o=arguments[0]).cellSize,r=o.margin,e=o.alt,n=o.title),t=t||2,r=void 0===r?4*t:r,(e="string"==typeof e?{text:e}:e||{}).text=e.text||null,e.id=e.text?e.id||"qrcode-description":null,(n="string"==typeof n?{text:n}:n||{}).text=n.text||null,n.id=n.text?n.id||"qrcode-title":null;var i,a,u,c,g=f.getModuleCount()*t+2*r,l="";for(c="l"+t+",0 0,"+t+" -"+t+",0 0,-"+t+"z ",l+='<svg version="1.1" xmlns="http://www.w3.org/2000/svg"',l+=o.scalable?"":' width="'+g+'px" height="'+g+'px"',l+=' viewBox="0 0 '+g+" "+g+'" ',l+=' preserveAspectRatio="xMinYMin meet"',l+=n.text||e.text?' role="img" aria-labelledby="'+y([n.id,e.id].join(" ").trim())+'"':"",l+=">",l+=n.text?'<title id="'+y(n.id)+'">'+y(n.text)+"</title>":"",l+=e.text?'<description id="'+y(e.id)+'">'+y(e.text)+"</description>":"",l+='<rect width="100%" height="100%" fill="white" cx="0" cy="0"/>',l+='<path d="',a=0;a<f.getModuleCount();a+=1)for(u=a*t+r,i=0;i<f.getModuleCount();i+=1)f.isDark(a,i)&&(l+="M"+(i*t+r)+","+u+c);return l+='" stroke="transparent" fill="black"/>',l+="</svg>"},f.createDataURL=function(t,r){t=t||2,r=void 0===r?4*t:r;var e=f.getModuleCount()*t+2*r,n=r,o=e-r;return I(e,e,function(r,e){if(n<=r&&r<o&&n<=e&&e<o){var i=Math.floor((r-n)/t),a=Math.floor((e-n)/t);return f.isDark(a,i)?0:1}return 1})},f.createImgTag=function(t,r,e){t=t||2,r=void 0===r?4*t:r;var n=f.getModuleCount()*t+2*r,o="";return o+="<img",o+=' src="',o+=f.createDataURL(t,r),o+='"',o+=' width="',o+=n,o+='"',o+=' height="',o+=n,o+='"',e&&(o+=' alt="',o+=y(e),o+='"'),o+="/>"};var y=function(t){for(var r="",e=0;e<t.length;e+=1){var n=t.charAt(e);switch(n){case"<":r+="&lt;";break;case">":r+="&gt;";break;case"&":r+="&amp;";break;case'"':r+="&quot;";break;default:r+=n}}return r};return f.createASCII=function(t,r){if((t=t||1)<2)return function(t){t=void 0===t?2:t;var r,e,n,o,i,a=1*f.getModuleCount()+2*t,u=t,c=a-t,g={"██":"█","█ ":"▀"," █":"▄","  ":" "},l={"██":"▀","█ ":"▀"," █":" ","  ":" "},h="";for(r=0;r<a;r+=2){for(n=Math.floor((r-u)/1),o=Math.floor((r+1-u)/1),e=0;e<a;e+=1)i="█",u<=e&&e<c&&u<=r&&r<c&&f.isDark(n,Math.floor((e-u)/1))&&(i=" "),u<=e&&e<c&&u<=r+1&&r+1<c&&f.isDark(o,Math.floor((e-u)/1))?i+=" ":i+="█",h+=t<1&&r+1>=c?l[i]:g[i];h+="\n"}return a%2&&t>0?h.substring(0,h.length-a-1)+Array(a+1).join("▀"):h.substring(0,h.length-1)}(r);t-=1,r=void 0===r?2*t:r;var e,n,o,i,a=f.getModuleCount()*t+2*r,u=r,c=a-r,g=Array(t+1).join("██"),l=Array(t+1).join("  "),h="",s="";for(e=0;e<a;e+=1){for(o=Math.floor((e-u)/t),s="",n=0;n<a;n+=1)i=1,u<=n&&n<c&&u<=e&&e<c&&f.isDark(o,Math.floor((n-u)/t))&&(i=0),s+=i?g:l;for(o=0;o<t;o+=1)h+=s+"\n"}return h.substring(0,h.length-1)},f.renderTo2dContext=function(t,r){r=r||2;for(var e=f.getModuleCount(),n=0;n<e;n++)for(var o=0;o<e;o++)t.fillStyle=f.isDark(n,o)?"black":"white",t.fillRect(o*r,n*r,r,r)},f};t.stringToBytes=(t.stringToBytesFuncs={default:function(t){for(var r=[],e=0;e<t.length;e+=1){var n=t.charCodeAt(e);r.push(255&n)}return r}}).default,t.createStringToBytes=function(t,r){var e=function(){for(var e=S(t),n=function(){var t=e.read();if(-1==t)throw"eof";return t},o=0,i={};;){var a=e.read();if(-1==a)break;var u=n(),f=n()<<8|n();i[String.fromCharCode(a<<8|u)]=f,o+=1}if(o!=r)throw o+" != "+r;return i}(),n="?".charCodeAt(0);return function(t){for(var r=[],o=0;o<t.length;o+=1){var i=t.charCodeAt(o);if(i<128)r.push(i);else{var a=e[t.charAt(o)];"number"==typeof a?(255&a)==a?r.push(a):(r.push(a>>>8),r.push(255&a)):r.push(n)}}return r}};var r,e,n,o,i,a=1,u=2,f=4,c=8,g={L:1,M:0,Q:3,H:2},l=0,h=1,s=2,v=3,d=4,w=5,p=6,y=7,B=(r=[[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50],[6,30,54],[6,32,58],[6,34,62],[6,26,46,66],[6,26,48,70],[6,26,50,74],[6,30,54,78],[6,30,56,82],[6,30,58,86],[6,34,62,90],[6,28,50,72,94],[6,26,50,74,98],[6,30,54,78,102],[6,28,54,80,106],[6,32,58,84,110],[6,30,58,86,114],[6,34,62,90,118],[6,26,50,74,98,122],[6,30,54,78,102,126],[6,26,52,78,104,130],[6,30,56,82,108,134],[6,34,60,86,112,138],[6,30,58,86,114,142],[6,34,62,90,118,146],[6,30,54,78,102,126,150],[6,24,50,76,102,128,154],[6,28,54,80,106,132,158],[6,32,58,84,110,136,162],[6,26,54,82,110,138,166],[6,30,58,86,114,142,170]],e=1335,n=7973,i=function(t){for(var r=0;0!=t;)r+=1,t>>>=1;return r},(o={}).getBCHTypeInfo=function(t){for(var r=t<<10;i(r)-i(e)>=0;)r^=e<<i(r)-i(e);return 21522^(t<<10|r)},o.getBCHTypeNumber=function(t){for(var r=t<<12;i(r)-i(n)>=0;)r^=n<<i(r)-i(n);return t<<12|r},o.getPatternPosition=function(t){return r[t-1]},o.getMaskFunction=function(t){switch(t){case l:return function(t,r){return(t+r)%2==0};case h:return function(t,r){return t%2==0};case s:return function(t,r){return r%3==0};case v:return function(t,r){return(t+r)%3==0};case d:return function(t,r){return(Math.floor(t/2)+Math.floor(r/3))%2==0};case w:return function(t,r){return t*r%2+t*r%3==0};case p:return function(t,r){return(t*r%2+t*r%3)%2==0};case y:return function(t,r){return(t*r%3+(t+r)%2)%2==0};default:throw"bad maskPattern:"+t}},o.getErrorCorrectPolynomial=function(t){for(var r=k([1],0),e=0;e<t;e+=1)r=r.multiply(k([1,C.gexp(e)],0));return r},o.getLengthInBits=function(t,r){if(1<=r&&r<10)switch(t){case a:return 10;case u:return 9;case f:case c:return 8;default:throw"mode:"+t}else if(r<27)switch(t){case a:return 12;case u:return 11;case f:return 16;case c:return 10;default:throw"mode:"+t}else{if(!(r<41))throw"type:"+r;switch(t){case a:return 14;case u:return 13;case f:return 16;case c:return 12;default:throw"mode:"+t}}},o.getLostPoint=function(t){for(var r=t.getModuleCount(),e=0,n=0;n<r;n+=1)for(var o=0;o<r;o+=1){for(var i=0,a=t.isDark(n,o),u=-1;u<=1;u+=1)if(!(n+u<0||r<=n+u))for(var f=-1;f<=1;f+=1)o+f<0||r<=o+f||0==u&&0==f||a==t.isDark(n+u,o+f)&&(i+=1);i>5&&(e+=3+i-5)}for(n=0;n<r-1;n+=1)for(o=0;o<r-1;o+=1){var c=0;t.isDark(n,o)&&(c+=1),t.isDark(n+1,o)&&(c+=1),t.isDark(n,o+1)&&(c+=1),t.isDark(n+1,o+1)&&(c+=1),0!=c&&4!=c||(e+=3)}for(n=0;n<r;n+=1)for(o=0;o<r-6;o+=1)t.isDark(n,o)&&!t.isDark(n,o+1)&&t.isDark(n,o+2)&&t.isDark(n,o+3)&&t.isDark(n,o+4)&&!t.isDark(n,o+5)&&t.isDark(n,o+6)&&(e+=40);for(o=0;o<r;o+=1)for(n=0;n<r-6;n+=1)t.isDark(n,o)&&!t.isDark(n+1,o)&&t.isDark(n+2,o)&&t.isDark(n+3,o)&&t.isDark(n+4,o)&&!t.isDark(n+5,o)&&t.isDark(n+6,o)&&(e+=40);var g=0;for(o=0;o<r;o+=1)for(n=0;n<r;n+=1)t.isDark(n,o)&&(g+=1);return e+=Math.abs(100*g/r/r-50)/5*10},o),C=function(){for(var t=new Array(256),r=new Array(256),e=0;e<8;e+=1)t[e]=1<<e;for(e=8;e<256;e+=1)t[e]=t[e-4]^t[e-5]^t[e-6]^t[e-8];for(e=0;e<255;e+=1)r[t[e]]=e;var n={glog:function(t){if(t<1)throw"glog("+t+")";return r[t]},gexp:function(r){for(;r<0;)r+=255;for(;r>=256;)r-=255;return t[r]}};return n}();function k(t,r){if(void 0===t.length)throw t.length+"/"+r;var e=function(){for(var e=0;e<t.length&&0==t[e];)e+=1;for(var n=new Array(t.length-e+r),o=0;o<t.length-e;o+=1)n[o]=t[o+e];return n}(),n={getAt:function(t){return e[t]},getLength:function(){return e.length},multiply:function(t){for(var r=new Array(n.getLength()+t.getLength()-1),e=0;e<n.getLength();e+=1)for(var o=0;o<t.getLength();o+=1)r[e+o]^=C.gexp(C.glog(n.getAt(e))+C.glog(t.getAt(o)));return k(r,0)},mod:function(t){if(n.getLength()-t.getLength()<0)return n;for(var r=C.glog(n.getAt(0))-C.glog(t.getAt(0)),e=new Array(n.getLength()),o=0;o<n.getLength();o+=1)e[o]=n.getAt(o);for(o=0;o<t.getLength();o+=1)e[o]^=C.gexp(C.glog(t.getAt(o))+r);return k(e,0).mod(t)}};return n}var A=function(){var t=[[1,26,19],[1,26,16],[1,26,13],[1,26,9],[1,44,34],[1,44,28],[1,44,22],[1,44,16],[1,70,55],[1,70,44],[2,35,17],[2,35,13],[1,100,80],[2,50,32],[2,50,24],[4,25,9],[1,134,108],[2,67,43],[2,33,15,2,34,16],[2,33,11,2,34,12],[2,86,68],[4,43,27],[4,43,19],[4,43,15],[2,98,78],[4,49,31],[2,32,14,4,33,15],[4,39,13,1,40,14],[2,121,97],[2,60,38,2,61,39],[4,40,18,2,41,19],[4,40,14,2,41,15],[2,146,116],[3,58,36,2,59,37],[4,36,16,4,37,17],[4,36,12,4,37,13],[2,86,68,2,87,69],[4,69,43,1,70,44],[6,43,19,2,44,20],[6,43,15,2,44,16],[4,101,81],[1,80,50,4,81,51],[4,50,22,4,51,23],[3,36,12,8,37,13],[2,116,92,2,117,93],[6,58,36,2,59,37],[4,46,20,6,47,21],[7,42,14,4,43,15],[4,133,107],[8,59,37,1,60,38],[8,44,20,4,45,21],[12,33,11,4,34,12],[3,145,115,1,146,116],[4,64,40,5,65,41],[11,36,16,5,37,17],[11,36,12,5,37,13],[5,109,87,1,110,88],[5,65,41,5,66,42],[5,54,24,7,55,25],[11,36,12,7,37,13],[5,122,98,1,123,99],[7,73,45,3,74,46],[15,43,19,2,44,20],[3,45,15,13,46,16],[1,135,107,5,136,108],[10,74,46,1,75,47],[1,50,22,15,51,23],[2,42,14,17,43,15],[5,150,120,1,151,121],[9,69,43,4,70,44],[17,50,22,1,51,23],[2,42,14,19,43,15],[3,141,113,4,142,114],[3,70,44,11,71,45],[17,47,21,4,48,22],[9,39,13,16,40,14],[3,135,107,5,136,108],[3,67,41,13,68,42],[15,54,24,5,55,25],[15,43,15,10,44,16],[4,144,116,4,145,117],[17,68,42],[17,50,22,6,51,23],[19,46,16,6,47,17],[2,139,111,7,140,112],[17,74,46],[7,54,24,16,55,25],[34,37,13],[4,151,121,5,152,122],[4,75,47,14,76,48],[11,54,24,14,55,25],[16,45,15,14,46,16],[6,147,117,4,148,118],[6,73,45,14,74,46],[11,54,24,16,55,25],[30,46,16,2,47,17],[8,132,106,4,133,107],[8,75,47,13,76,48],[7,54,24,22,55,25],[22,45,15,13,46,16],[10,142,114,2,143,115],[19,74,46,4,75,47],[28,50,22,6,51,23],[33,46,16,4,47,17],[8,152,122,4,153,123],[22,73,45,3,74,46],[8,53,23,26,54,24],[12,45,15,28,46,16],[3,147,117,10,148,118],[3,73,45,23,74,46],[4,54,24,31,55,25],[11,45,15,31,46,16],[7,146,116,7,147,117],[21,73,45,7,74,46],[1,53,23,37,54,24],[19,45,15,26,46,16],[5,145,115,10,146,116],[19,75,47,10,76,48],[15,54,24,25,55,25],[23,45,15,25,46,16],[13,145,115,3,146,116],[2,74,46,29,75,47],[42,54,24,1,55,25],[23,45,15,28,46,16],[17,145,115],[10,74,46,23,75,47],[10,54,24,35,55,25],[19,45,15,35,46,16],[17,145,115,1,146,116],[14,74,46,21,75,47],[29,54,24,19,55,25],[11,45,15,46,46,16],[13,145,115,6,146,116],[14,74,46,23,75,47],[44,54,24,7,55,25],[59,46,16,1,47,17],[12,151,121,7,152,122],[12,75,47,26,76,48],[39,54,24,14,55,25],[22,45,15,41,46,16],[6,151,121,14,152,122],[6,75,47,34,76,48],[46,54,24,10,55,25],[2,45,15,64,46,16],[17,152,122,4,153,123],[29,74,46,14,75,47],[49,54,24,10,55,25],[24,45,15,46,46,16],[4,152,122,18,153,123],[13,74,46,32,75,47],[48,54,24,14,55,25],[42,45,15,32,46,16],[20,147,117,4,148,118],[40,75,47,7,76,48],[43,54,24,22,55,25],[10,45,15,67,46,16],[19,148,118,6,149,119],[18,75,47,31,76,48],[34,54,24,34,55,25],[20,45,15,61,46,16]],r=function(t,r){var e={};return e.totalCount=t,e.dataCount=r,e},e={};return e.getRSBlocks=function(e,n){var o=function(r,e){switch(e){case g.L:return t[4*(r-1)+0];case g.M:return t[4*(r-1)+1];case g.Q:return t[4*(r-1)+2];case g.H:return t[4*(r-1)+3];default:return}}(e,n);if(void 0===o)throw"bad rs block @ typeNumber:"+e+"/errorCorrectionLevel:"+n;for(var i=o.length/3,a=[],u=0;u<i;u+=1)for(var f=o[3*u+0],c=o[3*u+1],l=o[3*u+2],h=0;h<f;h+=1)a.push(r(c,l));return a},e}(),b=function(){var t=[],r=0,e={getBuffer:function(){return t},getAt:function(r){var e=Math.floor(r/8);return 1==(t[e]>>>7-r%8&1)},put:function(t,r){for(var n=0;n<r;n+=1)e.putBit(1==(t>>>r-n-1&1))},getLengthInBits:function(){return r},putBit:function(e){var n=Math.floor(r/8);t.length<=n&&t.push(0),e&&(t[n]|=128>>>r%8),r+=1}};return e},M=function(t){var r=a,e=t,n={getMode:function(){return r},getLength:function(t){return e.length},write:function(t){for(var r=e,n=0;n+2<r.length;)t.put(o(r.substring(n,n+3)),10),n+=3;n<r.length&&(r.length-n==1?t.put(o(r.substring(n,n+1)),4):r.length-n==2&&t.put(o(r.substring(n,n+2)),7))}},o=function(t){for(var r=0,e=0;e<t.length;e+=1)r=10*r+i(t.charAt(e));return r},i=function(t){if("0"<=t&&t<="9")return t.charCodeAt(0)-"0".charCodeAt(0);throw"illegal char :"+t};return n},x=function(t){var r=u,e=t,n={getMode:function(){return r},getLength:function(t){return e.length},write:function(t){for(var r=e,n=0;n+1<r.length;)t.put(45*o(r.charAt(n))+o(r.charAt(n+1)),11),n+=2;n<r.length&&t.put(o(r.charAt(n)),6)}},o=function(t){if("0"<=t&&t<="9")return t.charCodeAt(0)-"0".charCodeAt(0);if("A"<=t&&t<="Z")return t.charCodeAt(0)-"A".charCodeAt(0)+10;switch(t){case" ":return 36;case"$":return 37;case"%":return 38;case"*":return 39;case"+":return 40;case"-":return 41;case".":return 42;case"/":return 43;case":":return 44;default:throw"illegal char :"+t}};return n},m=function(r){var e=f,n=t.stringToBytes(r),o={getMode:function(){return e},getLength:function(t){return n.length},write:function(t){for(var r=0;r<n.length;r+=1)t.put(n[r],8)}};return o},L=function(r){var e=c,n=t.stringToBytesFuncs.SJIS;if(!n)throw"sjis not supported.";!function(){var t=n("友");if(2!=t.length||38726!=(t[0]<<8|t[1]))throw"sjis not supported."}();var o=n(r),i={getMode:function(){return e},getLength:function(t){return~~(o.length/2)},write:function(t){for(var r=o,e=0;e+1<r.length;){var n=(255&r[e])<<8|255&r[e+1];if(33088<=n&&n<=40956)n-=33088;else{if(!(57408<=n&&n<=60351))throw"illegal char at "+(e+1)+"/"+n;n-=49472}n=192*(n>>>8&255)+(255&n),t.put(n,13),e+=2}if(e<r.length)throw"illegal char at "+(e+1)}};return i},D=function(){var t=[],r={writeByte:function(r){t.push(255&r)},writeShort:function(t){r.writeByte(t),r.writeByte(t>>>8)},writeBytes:function(t,e,n){e=e||0,n=n||t.length;for(var o=0;o<n;o+=1)r.writeByte(t[o+e])},writeString:function(t){for(var e=0;e<t.length;e+=1)r.writeByte(t.charCodeAt(e))},toByteArray:function(){return t},toString:function(){var r="";r+="[";for(var e=0;e<t.length;e+=1)e>0&&(r+=","),r+=t[e];return r+="]"}};return r},S=function(t){var r=t,e=0,n=0,o=0,i={read:function(){for(;o<8;){if(e>=r.length){if(0==o)return-1;throw"unexpected end of file./"+o}var t=r.charAt(e);if(e+=1,"="==t)return o=0,-1;t.match(/^\s$/)||(n=n<<6|a(t.charCodeAt(0)),o+=6)}var i=n>>>o-8&255;return o-=8,i}},a=function(t){if(65<=t&&t<=90)return t-65;if(97<=t&&t<=122)return t-97+26;if(48<=t&&t<=57)return t-48+52;if(43==t)return 62;if(47==t)return 63;throw"c:"+t};return i},I=function(t,r,e){for(var n=function(t,r){var e=t,n=r,o=new Array(t*r),i={setPixel:function(t,r,n){o[r*e+t]=n},write:function(t){t.writeString("GIF87a"),t.writeShort(e),t.writeShort(n),t.writeByte(128),t.writeByte(0),t.writeByte(0),t.writeByte(0),t.writeByte(0),t.writeByte(0),t.writeByte(255),t.writeByte(255),t.writeByte(255),t.writeString(","),t.writeShort(0),t.writeShort(0),t.writeShort(e),t.writeShort(n),t.writeByte(0);var r=a(2);t.writeByte(2);for(var o=0;r.length-o>255;)t.writeByte(255),t.writeBytes(r,o,255),o+=255;t.writeByte(r.length-o),t.writeBytes(r,o,r.length-o),t.writeByte(0),t.writeString(";")}},a=function(t){for(var r=1<<t,e=1+(1<<t),n=t+1,i=u(),a=0;a<r;a+=1)i.add(String.fromCharCode(a));i.add(String.fromCharCode(r)),i.add(String.fromCharCode(e));var f,c,g,l=D(),h=(f=l,c=0,g=0,{write:function(t,r){if(t>>>r!=0)throw"length over";for(;c+r>=8;)f.writeByte(255&(t<<c|g)),r-=8-c,t>>>=8-c,g=0,c=0;g|=t<<c,c+=r},flush:function(){c>0&&f.writeByte(g)}});h.write(r,n);var s=0,v=String.fromCharCode(o[s]);for(s+=1;s<o.length;){var d=String.fromCharCode(o[s]);s+=1,i.contains(v+d)?v+=d:(h.write(i.indexOf(v),n),i.size()<4095&&(i.size()==1<<n&&(n+=1),i.add(v+d)),v=d)}return h.write(i.indexOf(v),n),h.write(e,n),h.flush(),l.toByteArray()},u=function(){var t={},r=0,e={add:function(n){if(e.contains(n))throw"dup key:"+n;t[n]=r,r+=1},size:function(){return r},indexOf:function(r){return t[r]},contains:function(r){return void 0!==t[r]}};return e};return i}(t,r),o=0;o<r;o+=1)for(var i=0;i<t;i+=1)n.setPixel(i,o,e(i,o));var a=D();n.write(a);for(var u=function(){var t=0,r=0,e=0,n="",o={},i=function(t){n+=String.fromCharCode(a(63&t))},a=function(t){if(t<0);else{if(t<26)return 65+t;if(t<52)return t-26+97;if(t<62)return t-52+48;if(62==t)return 43;if(63==t)return 47}throw"n:"+t};return o.writeByte=function(n){for(t=t<<8|255&n,r+=8,e+=1;r>=6;)i(t>>>r-6),r-=6},o.flush=function(){if(r>0&&(i(t<<6-r),t=0,r=0),e%3!=0)for(var o=3-e%3,a=0;a<o;a+=1)n+="="},o.toString=function(){return n},o}(),f=a.toByteArray(),c=0;c<f.length;c+=1)u.writeByte(f[c]);return u.flush(),"data:image/gif;base64,"+u};return t}();qrcode.stringToBytesFuncs["UTF-8"]=function(t){return function(t){for(var r=[],e=0;e<t.length;e++){var n=t.charCodeAt(e);n<128?r.push(n):n<2048?r.push(192|n>>6,128|63&n):n<55296||n>=57344?r.push(224|n>>12,128|n>>6&63,128|63&n):(e++,n=65536+((1023&n)<<10|1023&t.charCodeAt(e)),r.push(240|n>>18,128|n>>12&63,128|n>>6&63,128|63&n))}return r}(t)},function(t){"function"==typeof define&&define.amd?define([],t):"object"==typeof exports&&(module.exports=t())}(function(){return qrcode});</script>
+<script id="lib-aqr">/*
+ * AQR core — 애니메이션 QR 파일 전송용 파운틴 코드 코덱 (GF(2) 랜덤 선형 파운틴)
+ *
+ * 프레임(=QR 한 장) 바이너리 구조 (빅엔디언)
+ *   0-1   매직 'AQ'
+ *   2     버전(상위 4비트) | 플래그(하위 4비트, bit0 = deflate 압축)
+ *   3-6   페이로드 전체 길이 L (uint32)
+ *   7-8   블록 크기 K (uint16)
+ *   9-12  페이로드 CRC32 (세션 ID 겸 무결성 검증)
+ *   13-16 시드 (uint32)
+ *   17-   인코딩된 블록 데이터 K 바이트
+ *   끝 4  프레임 CRC32 (0 ~ 17+K-1 바이트) — 화면 전환 순간에 찍혀 잘못 해독된 QR을 걸러낸다
+ *
+ * 페이로드 = [파일명 길이 uint16][파일명 UTF-8][파일 바이트]  (선택적으로 deflate)
+ *
+ * 시드 s < N  : 원본 블록 s 그대로 (systematic)
+ * 시드 s >= N : PRNG(s)로 각 블록을 1/2 확률로 골라 XOR 한 값
+ * 수신 측은 프레임이 올 때마다 가우스 소거(온라인)로 계수 행렬의 랭크를 올리고,
+ * 랭크가 N이 되면(= 서로 다른 프레임 약 N+2장) 역대입으로 전체를 복원한다.
+ * 어떤 프레임을 놓쳐도, 어느 시점에 스캔을 시작해도 상관없다.
+ */
+(function (root) {
+  'use strict';
+
+  var MAGIC0 = 0x41, MAGIC1 = 0x51; // 'A', 'Q'
+  var VERSION = 2;
+  var HEADER = 17;
+  var TRAILER = 4;
+  var FLAG_DEFLATE = 1;
+  var MAX_FILE = 4 * 1024 * 1024, MAX_PAYLOAD = MAX_FILE + 65537, MAX_BLOCKS = 8192;
+
+  // ---------------- CRC32 ----------------
+  var CRC_TABLE = (function () {
+    var t = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function crc32(bytes) {
+    var c = 0xffffffff;
+    for (var i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+
+  // ---------------- PRNG (mulberry32, uint32 출력) ----------------
+  function prng32(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return (t ^ (t >>> 14)) >>> 0;
+    };
+  }
+
+  // 시드로부터 이 프레임이 XOR한 블록 집합(GF(2) 계수 벡터)을 결정 — 송수신 공통
+  //   seed < N  : 단위 벡터 e_seed (원본 블록 그대로)
+  //   seed >= N : 각 블록을 1/2 확률로 포함하는 무작위 벡터
+  function coeffBits(seed, N) {
+    var W = (N + 31) >>> 5;
+    var bits = new Uint32Array(W);
+    if (seed < N) { bits[seed >>> 5] = (1 << (seed & 31)) >>> 0; return bits; }
+    var rnd = prng32(seed ^ 0x9e3779b9);
+    for (var w = 0; w < W; w++) bits[w] = rnd();
+    var tail = N & 31;
+    if (tail) bits[W - 1] &= ((1 << tail) - 1) >>> 0;
+    var any = false;
+    for (var x = 0; x < W; x++) if (bits[x]) { any = true; break; }
+    if (!any) bits[0] = 1; // 영벡터 방지
+    return bits;
+  }
+
+  function blockIndices(seed, N) {
+    var bits = coeffBits(seed, N), out = [];
+    for (var i = 0; i < N; i++) if (bits[i >>> 5] & (1 << (i & 31))) out.push(i);
+    return out;
+  }
+
+  function xorInto(dst, src) { for (var i = 0; i < dst.length; i++) dst[i] ^= src[i]; }
+
+  // ---------------- 압축 (브라우저 CompressionStream, 없으면 생략) ----------------
+  async function streamThrough(bytes, stream) {
+    var out = new Response(new Blob([bytes]).stream().pipeThrough(stream));
+    return new Uint8Array(await out.arrayBuffer());
+  }
+  async function deflate(bytes) {
+    if (typeof CompressionStream === 'undefined') return null;
+    try { return await streamThrough(bytes, new CompressionStream('deflate-raw')); } catch (e) { return null; }
+  }
+  async function inflate(bytes) {
+    if (typeof DecompressionStream === 'undefined') throw new Error('이 브라우저는 압축 파일 복원을 지원하지 않습니다');
+    var reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+    var chunks = [], total = 0;
+    try {
+      while (true) {
+        var item = await reader.read(); if (item.done) break;
+        total += item.value.length;
+        if (total > MAX_PAYLOAD) { await reader.cancel(); throw new Error('복원 용량 제한 초과'); }
+        chunks.push(item.value);
+      }
+    } finally { reader.releaseLock(); }
+    var out = new Uint8Array(total), offset = 0;
+    chunks.forEach(function(c){out.set(c,offset);offset+=c.length;});
+    return out;
+  }
+
+  // ---------------- 페이로드 ----------------
+  function buildPayload(name, fileBytes) {
+    var nameBytes = new TextEncoder().encode(name || 'file.bin');
+    if (nameBytes.length > 65535) nameBytes = nameBytes.slice(0, 65535);
+    var p = new Uint8Array(2 + nameBytes.length + fileBytes.length);
+    p[0] = nameBytes.length >> 8; p[1] = nameBytes.length & 0xff;
+    p.set(nameBytes, 2);
+    p.set(fileBytes, 2 + nameBytes.length);
+    return p;
+  }
+  function parsePayload(p) {
+    if (p.length < 2) throw new Error('파일 헤더 오류');
+    var nl = (p[0] << 8) | p[1];
+    if (!nl || nl + 2 > p.length || p.length - nl - 2 > MAX_FILE) throw new Error('파일 헤더 또는 크기 오류');
+    return { name: new TextDecoder().decode(p.subarray(2, 2 + nl)), bytes: p.subarray(2 + nl) };
+  }
+
+  // ---------------- 인코더 ----------------
+  /**
+   * @param {Uint8Array} fileBytes
+   * @param {string} name
+   * @param {{blockSize:number, compress?:boolean}} opts  blockSize는 4의 배수
+   */
+  async function createEncoder(fileBytes, name, opts) {
+    if (fileBytes.length > MAX_FILE) throw new Error('파일은 최대 4MiB까지 지원합니다');
+    var K = opts.blockSize;
+    if (!Number.isInteger(K) || K % 4 !== 0 || K < 16 || K > 2932) throw new Error('blockSize는 16~2932 사이 4의 배수여야 합니다');
+    var raw = buildPayload(name, fileBytes);
+    var flags = 0, payload = raw;
+    if (opts.compress !== false) {
+      var z = await deflate(raw);
+      if (z && z.length < raw.length * 0.95) { payload = z; flags |= FLAG_DEFLATE; }
+    }
+    var L = payload.length;
+    var N = Math.max(1, Math.ceil(L / K));
+    if (N > MAX_BLOCKS) throw new Error('블록 수가 너무 많습니다. QR 한 장당 데이터를 늘려주세요.');
+    var blocks = new Uint8Array(N * K);
+    blocks.set(payload);
+    var blocks32 = new Uint32Array(blocks.buffer);
+    var KW = K >>> 2;
+    var crc = crc32(payload);
+
+    function frame(seed) {
+      var f = new Uint8Array(HEADER + K + TRAILER);
+      f[0] = MAGIC0; f[1] = MAGIC1; f[2] = (VERSION << 4) | flags;
+      f[3] = L >>> 24; f[4] = (L >>> 16) & 255; f[5] = (L >>> 8) & 255; f[6] = L & 255;
+      f[7] = K >> 8; f[8] = K & 255;
+      f[9] = crc >>> 24; f[10] = (crc >>> 16) & 255; f[11] = (crc >>> 8) & 255; f[12] = crc & 255;
+      f[13] = seed >>> 24; f[14] = (seed >>> 16) & 255; f[15] = (seed >>> 8) & 255; f[16] = seed & 255;
+      var acc = new Uint32Array(KW);
+      if (seed < N) acc.set(blocks32.subarray(seed * KW, (seed + 1) * KW));
+      else {
+      var bits = coeffBits(seed, N);
+      for (var w = 0; w < bits.length; w++) {
+        var word = bits[w];
+        while (word) {
+          var low = word & -word;
+          var i = (w << 5) + (31 - Math.clz32(low));
+          var off = i * KW;
+          for (var b = 0; b < KW; b++) acc[b] ^= blocks32[off + b];
+          word = (word ^ low) >>> 0;
+        }
+      }
+      }
+      f.set(new Uint8Array(acc.buffer), HEADER);
+      var fc = crc32(f.subarray(0, HEADER + K));
+      f[HEADER + K] = fc >>> 24; f[HEADER + K + 1] = (fc >>> 16) & 255; f[HEADER + K + 2] = (fc >>> 8) & 255; f[HEADER + K + 3] = fc & 255;
+      return f;
+    }
+
+    return {
+      N: N, K: K, L: L, crc: crc, flags: flags,
+      originalSize: fileBytes.length,
+      frame: frame,
+      // 재생 순서: 처음 한 바퀴는 원본 블록, 이후에는 매번 새로운 무작위 혼합 블록.
+      // 무작위 블록은 어떤 조합으로 받아도 거의 항상 새 정보가 된다.
+      seedAt: function (i) { return i; }
+    };
+  }
+
+  // ---------------- 디코더 ----------------
+  function parseFrame(bytes) {
+    if (!bytes || bytes.length < HEADER + 4) return null;
+    if (bytes[0] !== MAGIC0 || bytes[1] !== MAGIC1) return null;
+    if ((bytes[2] >> 4) !== VERSION) return null;
+    var L = ((bytes[3] << 24) | (bytes[4] << 16) | (bytes[5] << 8) | bytes[6]) >>> 0;
+    var K = (bytes[7] << 8) | bytes[8];
+    var crc = ((bytes[9] << 24) | (bytes[10] << 16) | (bytes[11] << 8) | bytes[12]) >>> 0;
+    var seed = ((bytes[13] << 24) | (bytes[14] << 16) | (bytes[15] << 8) | bytes[16]) >>> 0;
+    if (K < 16 || K > 2932 || K % 4 !== 0 || bytes.length !== HEADER + K + TRAILER || L === 0 || L > MAX_PAYLOAD || Math.ceil(L / K) > MAX_BLOCKS || (bytes[2] & 15 & ~FLAG_DEFLATE)) return null;
+    var fc = ((bytes[HEADER + K] << 24) | (bytes[HEADER + K + 1] << 16) | (bytes[HEADER + K + 2] << 8) | bytes[HEADER + K + 3]) >>> 0;
+    if (crc32(bytes.subarray(0, HEADER + K)) !== fc) return null; // 손상된 프레임
+    return { flags: bytes[2] & 15, L: L, K: K, crc: crc, seed: seed, data: bytes.subarray(HEADER, HEADER + K) };
+  }
+
+  function createDecoder() {
+    var s = null; // 세션 상태
+
+    function init(f) {
+      var N = Math.max(1, Math.ceil(f.L / f.K));
+      s = {
+        crc: f.crc, L: f.L, K: f.K, KW: f.K >>> 2, N: N, W: (N + 31) >>> 5, flags: f.flags,
+        pivBits: new Array(N),   // pivBits[c]: 선두 비트가 c인 행의 계수 (c 미만 비트는 0)
+        pivData: new Array(N),   // 해당 행의 데이터(Uint32Array)
+        rank: 0,
+        seen: new Set(), frames: 0, duplicates: 0, useless: 0,
+        solved: null
+      };
+    }
+
+    // 새 행을 기존 피벗들로 소거 → 남은 선두 비트 위치에 새 피벗으로 등록
+    function insert(bits, data) {
+      var W = s.W;
+      for (var w = 0; w < W; w++) {
+        while (bits[w]) {
+          var low = bits[w] & -bits[w];
+          var c = (w << 5) + (31 - Math.clz32(low));
+          var pb = s.pivBits[c];
+          if (!pb) {
+            s.pivBits[c] = bits; s.pivData[c] = data; s.rank++;
+            return true;
+          }
+          for (var x = w; x < W; x++) bits[x] ^= pb[x];
+          xorInto(data, s.pivData[c]);
+        }
+      }
+      return false; // 기존 정보의 선형 결합 → 새 정보 없음
+    }
+
+    // 랭크 N 달성 후 역대입
+    function solve() {
+      var N = s.N;
+      for (var c = N - 1; c >= 0; c--) {
+        var pb = s.pivBits[c], pd = s.pivData[c];
+        var w0 = c >>> 5;
+        for (var w = w0; w < s.W; w++) {
+          var word = pb[w];
+          if (w === w0) word &= ~((2 << (c & 31)) - 1) >>> 0 | 0; // c 이하 비트 제거
+          word >>>= 0;
+          while (word) {
+            var low = word & -word;
+            var j = (w << 5) + (31 - Math.clz32(low));
+            xorInto(pd, s.pivData[j]);
+            word = (word ^ low) >>> 0;
+          }
+        }
+      }
+      var out = new Uint8Array(N * s.K);
+      for (var i = 0; i < N; i++) out.set(new Uint8Array(s.pivData[i].buffer, s.pivData[i].byteOffset, s.K), i * s.K);
+      s.solved = out;
+    }
+
+    /** @returns {'ignored'|'new-session'|'duplicate'|'useless'|'progress'|'complete'} */
+    function push(bytes) {
+      var f = parseFrame(bytes);
+      if (!f) return 'ignored';
+      var status = 'progress';
+      if (!s) { init(f); status = 'new-session'; }
+      else if (s.crc !== f.crc || s.L !== f.L || s.K !== f.K || s.flags !== f.flags) return 'foreign';
+      if (s.solved) return 'complete';
+      s.frames++;
+      if (s.seen.has(f.seed)) { s.duplicates++; return 'duplicate'; }
+      s.seen.add(f.seed);
+      var data = new Uint32Array(s.KW);
+      new Uint8Array(data.buffer).set(f.data);
+      if (!insert(coeffBits(f.seed, s.N), data)) { s.useless++; return status === 'new-session' ? status : 'useless'; }
+      if (s.rank === s.N) { solve(); return 'complete'; }
+      return status;
+    }
+
+    async function result() {
+      if (!s || !s.solved) throw new Error('아직 복원이 끝나지 않았습니다');
+      var payload = s.solved.subarray(0, s.L);
+      if (crc32(payload) !== s.crc) throw new Error('CRC 불일치 — 데이터가 손상되었습니다');
+      if (s.flags & FLAG_DEFLATE) payload = await inflate(payload);
+      var p = parsePayload(payload);
+      return { name: p.name, bytes: p.bytes, crcOk: true };
+    }
+
+    return {
+      push: push,
+      result: result,
+      reset: function () { s = null; },
+      stats: function () {
+        if (!s) return null;
+        return { N: s.N, K: s.K, L: s.L, known: s.rank, frames: s.frames, unique: s.seen.size,
+                 duplicates: s.duplicates, useless: s.useless, compressed: !!(s.flags & FLAG_DEFLATE),
+                 crc: s.crc, done: !!s.solved };
+      }
+    };
+  }
+
+  // Standard stored ZIP, UTF-8 names, no protocol change.
+  function zipFiles(entries) {
+    if (!entries.length || entries.length > 128) throw new Error('파일은 1~128개까지 선택할 수 있습니다');
+    var names = new Set(), records = [], size = 22;
+    entries.forEach(function(e) {
+      var base = String(e.name || 'file').replace(/[\\/]/g, '_').replace(/[\u0000-\u001f]/g, '_');
+      if (base === '.' || base === '..') base = 'file';
+      var name = base, i=2;
+      while(names.has(name)) name = i++ + '_' + base;
+      names.add(name);
+      var nb = new TextEncoder().encode(name);
+      if(nb.length > 65535) throw new Error('파일명이 너무 깁니다');
+      size += 76 + nb.length * 2 + e.bytes.length;
+      if(size > MAX_FILE) throw new Error('ZIP 묶음은 최대 4MiB입니다');
+      records.push({name:nb,bytes:e.bytes,crc:crc32(e.bytes)});
+    });
+    var out=new Uint8Array(size), dv=new DataView(out.buffer), p=0;
+    function u16(x){dv.setUint16(p,x,true);p+=2;}
+    function u32(x){dv.setUint32(p,x,true);p+=4;}
+    function put(x){out.set(x,p);p+=x.length;}
+    records.forEach(function(e){
+      e.offset=p;u32(0x04034b50);u16(20);u16(0x800);u16(0);u16(0);u16(33);
+      u32(e.crc);u32(e.bytes.length);u32(e.bytes.length);u16(e.name.length);u16(0);put(e.name);put(e.bytes);
+    });
+    var central=p;
+    records.forEach(function(e){
+      u32(0x02014b50);u16(20);u16(20);u16(0x800);u16(0);u16(0);u16(33);
+      u32(e.crc);u32(e.bytes.length);u32(e.bytes.length);u16(e.name.length);u16(0);u16(0);u16(0);u16(0);u32(0);u32(e.offset);put(e.name);
+    });
+    var length=p-central;u32(0x06054b50);u16(0);u16(0);u16(records.length);u16(records.length);u32(length);u32(central);u16(0);
+    return out;
+  }
+
+  var AQR = { zipFiles:zipFiles, MAX_FILE: MAX_FILE, MAX_BLOCKS: MAX_BLOCKS, HEADER: HEADER, TRAILER: TRAILER, FRAME_OVERHEAD: HEADER + TRAILER, crc32: crc32, blockIndices: blockIndices,
+              createEncoder: createEncoder, createDecoder: createDecoder, parseFrame: parseFrame };
+  if (typeof module === 'object' && module.exports) module.exports = AQR;
+  root.AQR = AQR;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  qrcode.stringToBytes = qrcode.stringToBytesFuncs['default']; // 바이트 그대로 (UTF-8 변환 안 함)
+
+  // ---------------- 공통 유틸 ----------------
+  function fmtBytes(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1048576).toFixed(2) + ' MB';
+  }
+  function fmtSec(s) {
+    if (!isFinite(s) || s < 0) return '—';
+    s = Math.round(s);
+    return s >= 60 ? Math.floor(s / 60) + '분 ' + (s % 60) + '초' : s + '초';
+  }
+  function stats(el, items) {
+    el.innerHTML = items.map(function (it) {
+      return '<div class="stat"><b>' + it[1] + '</b><span>' + it[0] + '</span></div>';
+    }).join('');
+  }
+  function msg(el, cls, html) { el.innerHTML = html ? '<div class="msg ' + cls + '">' + html + '</div>' : ''; }
+  function toBinStr(bytes) {
+    var s = '';
+    for (var i = 0; i < bytes.length; i += 4096) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 4096));
+    return s;
+  }
+  function escapeHtml(t) { return String(t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  // ---------------- 탭 ----------------
+  document.querySelectorAll('.tabs button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('.tabs button').forEach(function (x) { x.setAttribute('aria-selected', x === b); });
+      ['send', 'about'].forEach(function (t) { $('#tab-' + t).classList.toggle('hidden', t !== b.dataset.tab); });
+    });
+  });
+
+  // =====================================================================
+  //  보내기
+  // =====================================================================
+  var S = { generation: 0, file: null, bytes: null, enc: null, typeNumber: 0, playing: false, idx: 0, raf: 0, last: 0,
+            shownSince: 0, startTime: 0, wake: null };
+  var qrCanvas = $('#qr'), qrCtx = qrCanvas.getContext('2d', { willReadFrequently: true });
+  var MODULE_PX = 4, QUIET = 4, GAP = 4;
+  var PRESETS = {
+    stable:  { layout: '1x1', blockSize: 800,  fps: 12 },
+    fast:    { layout: '2x1', blockSize: 1400, fps: 15 },
+    fastest: { layout: '2x1', blockSize: 2000, fps: 15 },
+    exp:     { layout: '3x1', blockSize: 800,  fps: 15 }
+  };
+  function layoutDims() { var p = $('#layout').value.split('x'); return { G: p[0] * p[1] }; }
+
+  // ---- 화면 모양에 맞는 격자 배치 (폴더블을 접고 펴거나 기기를 돌리면 다시 계산) ----
+  function isFs() { return !!(document.fullscreenElement || document.webkitFullscreenElement) || $('#qrwrap').classList.contains('pseudo-fs'); }
+  function availArea() {
+    var vv = window.visualViewport, vw = vv ? vv.width : window.innerWidth, vh = vv ? vv.height : window.innerHeight;
+    if (isFs()) {
+      var fw = $('#qrwrap'), cs = getComputedStyle(fw);
+      return { w: fw.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+               h: fw.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) };
+    }
+    var wrap = $('#qrwrap'), w = (wrap.clientWidth || vw) - 16;
+    var cssMax = parseFloat(getComputedStyle($('#qr')).maxHeight);
+    return { w: Math.max(w, 100), h: isFinite(cssMax) ? cssMax : vh * 0.72 };
+  }
+  function candidates(G) {
+    if (G === 1) return [[1, 1]];
+    if (G === 2) return [[2, 1], [1, 2]];
+    if (G === 3) return [[3, 1], [1, 3]];
+    return [[2, 2], [4, 1], [1, 4]];
+  }
+  function moduleCount() { return S.typeNumber * 4 + 17; }
+  function bestArrangement(G) {
+    var n = moduleCount(), cell = n + QUIET * 2, a = availArea(), best = null;
+    candidates(G).forEach(function (c) {
+      var tw = c[0] * cell + (c[0] - 1) * GAP, th = c[1] * cell + (c[1] - 1) * GAP;
+      var sc = Math.min(a.w / tw, a.h / th);
+      if (!best || sc > best.scale + 1e-6) best = { cols: c[0], rows: c[1], scale: sc };
+    });
+    return best;
+  }
+  function arrange(redraw) {
+    if (!S.enc) return;
+    var b = bestArrangement(S.G);
+    var changed = b.cols !== S.cols || b.rows !== S.rows;
+    S.cols = b.cols; S.rows = b.rows;
+    if (changed && redraw) drawScreen(Math.max(0, S.idx - 1), S.lastMatrices);
+    updateSizeInfo();
+  }
+  // 실제로 화면에 보이는 QR 한 칸의 크기(CSS px) — 너무 작으면 카메라가 못 읽는다
+  function updateSizeInfo() {
+    if (!S.enc) return;
+    var r = qrCanvas.getBoundingClientRect();
+    if (!r.width) return;
+    var px = Math.min(r.width / qrCanvas.width, r.height / qrCanvas.height) * MODULE_PX;
+    S.modulePx = px;
+    var warn = '';
+    if (px < 2.5) warn = 'QR 한 칸이 ' + px.toFixed(1) + 'px로 작아요. ' + (isFs() ? '' : '<b>전체 화면</b>을 쓰거나 ') + '화면당 QR 개수 또는 한 장당 데이터를 줄이세요. 폰 화면으로 보낼 때는 <b>안정</b> 프리셋을 권장해요.';
+    msg($('#sizeWarn'), 'warn', warn);
+  }
+  var resizeTimer = 0;
+  function onViewportChange() { clearTimeout(resizeTimer); resizeTimer = setTimeout(function () { arrange(true); }, 120); }
+  window.addEventListener('resize', onViewportChange);
+  window.addEventListener('orientationchange', onViewportChange);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportChange);
+  document.addEventListener('fullscreenchange', onViewportChange);
+  document.addEventListener('webkitfullscreenchange', onViewportChange);
+  function autoPreset() {
+    var w=window.innerWidth, h=window.innerHeight, cores=navigator.hardwareConcurrency||2;
+    return Math.min(w,h)<480 || cores<4 ? PRESETS.stable : PRESETS.fast;
+  }
+  function setPreset(pr) {
+    $('#layout').value=pr.layout; $('#blockSize').value=String(pr.blockSize); $('#fps').value=String(pr.fps);
+  }
+  $('#preset').addEventListener('change', function () {
+    var pr = this.value==='auto' ? autoPreset() : PRESETS[this.value]; if (!pr) return;
+    $('#layout').value = pr.layout; $('#blockSize').value = String(pr.blockSize); $('#fps').value = String(pr.fps);
+    applyLayoutClass(); if (S.file) prepare(); else updateSendStats();
+  });
+  ['#layout', '#blockSize', '#fps'].forEach(function (id) {
+    $(id).addEventListener('change', function () {
+      var cur = { layout: $('#layout').value, blockSize: +$('#blockSize').value, fps: +$('#fps').value }, match = 'custom';
+      Object.keys(PRESETS).forEach(function (k) { var p = PRESETS[k]; if (p.layout === cur.layout && p.blockSize === cur.blockSize && p.fps === cur.fps) match = k; });
+      $('#preset').value = match;
+    });
+  });
+  function applyLayoutClass() { $('#tab-send').classList.toggle('wide', layoutDims().G > 1); }
+  $('#layout').addEventListener('change', function () { applyLayoutClass(); if (S.file) prepare(); });
+  // 폰 크기 화면(터치 + 긴 변 1000px 미만)에서 보낼 때는 QR 칸이 작아지므로 안정 프리셋을 기본으로
+  setPreset(autoPreset());
+  applyLayoutClass();
+
+  var drop = $('#drop'), fileInput = $('#file');
+  drop.addEventListener('click', function () { fileInput.click(); });
+  drop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') fileInput.click(); });
+  ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
+  ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
+  drop.addEventListener('drop', function (e) { if (e.dataTransfer.files.length) loadFiles(Array.from(e.dataTransfer.files)); });
+  fileInput.addEventListener('change', function () { var files = Array.from(fileInput.files); fileInput.value = ''; if (files.length) loadFiles(files); });
+  ['#blockSize', '#compress'].forEach(function (id) { $(id).addEventListener('change', function () { if (S.file) prepare(); }); });
+  $('#fps').addEventListener('change', updateSendStats);
+
+  async function loadFiles(files) {
+    if(files.length>128){msg($('#fileMsg'),'bad','최대 128개 파일을 선택할 수 있습니다.');return;}
+    if (files.reduce(function(n,f){return n+f.size;},0) > AQR.MAX_FILE) { msg($('#fileMsg'), 'bad', '파일은 최대 4MiB까지 지원합니다.'); return; }
+    var gen = ++S.generation;
+    stop(); resetGenerator(); S.enc = null; S.file = null; S.bytes = null;
+    $('#btnPlay').disabled = true; $('#btnFull').disabled = true; $('#qrcol').classList.add('hidden');
+    stats($('#sendStats'), []); selfReset(); msg($('#fileMsg'));
+    $('#batchInfo').textContent='';
+    $('#fileInfo').textContent = files.length===1 ? files[0].name+' · 읽는 중' : files.length+'개 파일 묶는 중…';
+    try {
+      var entries=[];
+      for(var i=0;i<files.length;i++){
+        var f=files[i], b=new Uint8Array(await f.arrayBuffer());
+        if(gen!==S.generation)return;
+        entries.push({name:f.name,bytes:b});
+      }
+      var bytes=entries.length===1?entries[0].bytes:AQR.zipFiles(entries);
+      var name=entries.length===1?entries[0].name:'AQR-files.zip';
+      S.file = {name:name,size:bytes.length}; S.bytes = bytes;
+      $('#fileInfo').textContent = name + ' · ' + fmtBytes(bytes.length);
+      if(entries.length>1) $('#batchInfo').textContent=entries.length+'개 파일 · '+entries.slice(0,5).map(function(e){return e.name;}).join(', ')+(entries.length>5?' 외 '+(entries.length-5)+'개':'');
+      await prepare();
+    } catch (e) { if (gen === S.generation) msg($('#fileMsg'), 'bad', escapeHtml(e.message || '파일을 읽을 수 없습니다')); }
+  }
+
+  async function prepare() {
+    var gen = ++S.generation;
+    var wasPlaying = S.playing;
+    stop(); resetGenerator(); S.enc = null;
+    $('#btnPlay').disabled = true; $('#btnFull').disabled = true;
+    msg($('#fileMsg'), 'info', '전송 준비 중…');
+    var K = +$('#blockSize').value;
+    try {
+    var enc = await AQR.createEncoder(S.bytes, S.file.name, { blockSize: K, compress: $('#compress').checked });
+    if (gen !== S.generation) return;
+    S.enc = enc;
+    // 첫 프레임으로 QR 버전을 정하고, 이후 모든 프레임에 고정 (크기가 흔들리지 않게)
+    var probe = qrcode(0, 'L');
+    probe.addData(toBinStr(S.enc.frame(0)), 'Byte');
+    probe.make();
+    S.typeNumber = (probe.getModuleCount() - 17) / 4;
+    S.G = layoutDims().G; S.cols = 0; S.rows = 0;
+    S.idx = 0;
+    selfReset();
+    $('#qrcol').classList.remove('hidden');
+    arrange(false);
+    drawScreen(0);
+    startGenerator(); prefetch();
+    updateSizeInfo();
+    $('#btnPlay').disabled = false; $('#btnFull').disabled = false;
+    updateSendStats();
+    msg($('#fileMsg'));
+    if (wasPlaying) play();
+    } catch (e) {
+      if (gen !== S.generation) return;
+      S.enc = null; $('#qrcol').classList.add('hidden'); stats($('#sendStats'), []);
+      msg($('#fileMsg'), 'bad', escapeHtml(e.message || '전송 준비 실패'));
+    }
+  }
+
+  // 화면 번호 sIdx → 프레임 sIdx*G … sIdx*G+G-1 을 격자로 배치
+  var generator=null, genUrl=null, pending=new Set(), ready=new Map(), PREFETCH=3, genTimer=null;
+  function resetGenerator(){
+    clearTimeout(genTimer); genTimer=null;
+    if(generator) generator.terminate();
+    if(genUrl) URL.revokeObjectURL(genUrl);
+    generator=null;genUrl=null;pending.clear();ready.clear();S.lastMatrices=null;
+  }
+  function generatorStatus(){ $('#genEngine').textContent=generator?'QR 생성: 백그라운드 사전 생성':'QR 생성: 기본 방식'; }
+  function startGenerator(){
+    if(typeof Worker==='undefined'){generatorStatus();return;}
+    try{
+      var source=document.getElementById('lib-qrgen').textContent+
+        '\nqrcode.stringToBytes=qrcode.stringToBytesFuncs.default;self.onmessage=function(e){var d=e.data;try{var n=d.version*4+17;var out=d.frames.map(function(b){var bytes=new Uint8Array(b),str="";for(var i=0;i<bytes.length;i+=4096)str+=String.fromCharCode.apply(null,bytes.subarray(i,i+4096));var q=qrcode(d.version,"L");q.addData(str,"Byte");q.make();var m=new Uint8Array(n*n);for(var r=0;r<n;r++)for(var c=0;c<n;c++)m[r*n+c]=q.isDark(r,c)?1:0;return m.buffer;});self.postMessage({idx:d.idx,matrices:out},out);}catch(err){self.postMessage({error:String(err)});}};';
+      genUrl=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+      var worker=new Worker(genUrl);generator=worker;
+      worker.onmessage=function(e){
+        if(generator!==worker)return;
+        if(e.data.error){resetGenerator();generatorStatus();return;}
+        pending.delete(e.data.idx);
+        if(e.data.idx>=S.idx)ready.set(e.data.idx,e.data.matrices.map(function(b){return new Uint8Array(b);}));
+        clearTimeout(genTimer); genTimer=null;
+        prefetch();
+      };
+      worker.onerror=function(){if(generator===worker){resetGenerator();generatorStatus();}};
+    }catch(e){resetGenerator();}
+    generatorStatus();
+  }
+  function prefetch(){
+    if(!generator||!S.enc)return;
+    for(var i=S.idx;i<S.idx+PREFETCH;i++){
+      if(ready.has(i)||pending.has(i))continue;
+      var frames=[];
+      for(var k=0;k<S.G;k++) frames.push(S.enc.frame(S.enc.seedAt(i*S.G+k)).buffer);
+      pending.add(i);
+      try{generator.postMessage({idx:i,version:S.typeNumber,frames:frames},frames);}catch(e){resetGenerator();generatorStatus();return;}
+    }
+    if(pending.size&&!genTimer)genTimer=setTimeout(function(){resetGenerator();generatorStatus();},10000);
+  }
+  function drawScreen(sIdx, matrices) {
+    var n = S.typeNumber * 4 + 17, cell = n + QUIET * 2;
+    var tw = S.cols * cell + (S.cols - 1) * GAP, th = S.rows * cell + (S.rows - 1) * GAP;
+    var W = tw * MODULE_PX, H = th * MODULE_PX;
+    if (qrCanvas.width !== W || qrCanvas.height !== H) { qrCanvas.width = W; qrCanvas.height = H; }
+    qrCtx.fillStyle = '#fff'; qrCtx.fillRect(0, 0, W, H);
+    qrCtx.fillStyle = '#000';
+    for (var k = 0; k < S.G; k++) {
+      var matrix=matrices&&matrices[k], qr;
+      if(!matrix){
+        var f = S.enc.frame(S.enc.seedAt(sIdx * S.G + k));
+        qr = qrcode(S.typeNumber, 'L');
+        qr.addData(toBinStr(f), 'Byte'); qr.make();
+      }
+      var ox = ((k % S.cols) * (cell + GAP) + QUIET) * MODULE_PX, oy = (Math.floor(k / S.cols) * (cell + GAP) + QUIET) * MODULE_PX;
+      for (var r = 0; r < n; r++)
+        for (var c = 0; c < n; c++)
+          if (matrix?matrix[r*n+c]:qr.isDark(r,c)) qrCtx.fillRect(ox + c * MODULE_PX, oy + r * MODULE_PX, MODULE_PX, MODULE_PX);
+    }
+  }
+
+  function updateSendStats() {
+    if (!S.enc) return;
+    var e = S.enc, fps = +$('#fps').value, G = S.G || 1, screens = Math.ceil(e.N / G);
+    var items = [
+      ['원본 크기', fmtBytes(e.originalSize)],
+      ['전송 데이터' + (e.flags & 1 ? ' (압축됨)' : ''), fmtBytes(e.L)],
+      ['블록 수 N', e.N.toLocaleString() + '개'],
+      ['QR 버전 × 화면당', 'v' + S.typeNumber + ' × ' + G + '개' + (G > 1 ? ' (' + (S.cols > S.rows ? '가로' : S.cols === S.rows ? '2×2' : '세로') + ')' : '')],
+      ['QR 한 칸 크기', S.modulePx ? S.modulePx.toFixed(1) + 'px' : '—'],
+      ['필요한 화면 수', screens.toLocaleString() + '장'],
+      ['최소 시간 (놓침 0%)', fmtSec(screens / fps)],
+      ['예상 시간 (놓침 20%)', fmtSec(screens / fps / 0.8)]
+    ];
+    if (S.playing || S.idx > 0) {
+      var el = (performance.now() - S.startTime) / 1000;
+      items.push(['보낸 화면', '#' + S.idx.toLocaleString()]);
+      if (S.playing && el > 1) items.push(['실제 속도', (S.shownSince / el).toFixed(1) + '장/초']);
+    }
+    stats($('#sendStats'), items);
+  }
+
+  function play() {
+    if (!S.enc || S.playing) return;
+    S.playing = true; S.last = 0; S.shownSince = 0; S.startTime = performance.now();
+    $('#btnPlay').textContent = '❚❚ 일시정지';
+    if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { if(S.playing) S.wake = w; else w.release().catch(function(){}); }).catch(function () {});
+    var tick = function (t) {
+      if (!S.playing) return;
+      var interval = 1000 / +$('#fps').value;
+      if (!S.last || t - S.last >= interval - 2) {
+        if(generator&&!ready.has(S.idx)) { prefetch(); S.raf=requestAnimationFrame(tick); return; }
+        S.last = S.last && t - S.last < interval * 2 ? S.last + interval : t;
+        var matrices=ready.get(S.idx); ready.delete(S.idx); S.lastMatrices=matrices||null;
+        drawScreen(S.idx, matrices);
+        selfTestFrame();
+        S.idx++; S.shownSince++; prefetch();
+        if (S.idx % 6 === 0) updateSendStats();
+      }
+      S.raf = requestAnimationFrame(tick);
+    };
+    S.raf = requestAnimationFrame(tick);
+  }
+  function stop() {
+    S.playing = false; cancelAnimationFrame(S.raf);
+    $('#btnPlay').textContent = S.idx > 0 ? '▶ 이어서 재생' : '▶ 재생';
+    if (S.wake) { S.wake.release().catch(function () {}); S.wake = null; }
+  }
+  $('#btnPlay').addEventListener('click', function () { S.playing ? stop() : play(); });
+  // iPhone Safari는 영상 외 요소의 전체 화면을 지원하지 않아서, 화면을 덮는 고정 레이어로 대체한다
+  function pseudoFs(on) {
+    $('#qrwrap').classList.toggle('pseudo-fs', on);
+    document.body.classList.toggle('fs-lock', on);
+    if (on) window.scrollTo(0, 0);
+    onViewportChange();
+  }
+  function enterFs() {
+    var el = $('#qrwrap');
+    var req = (document.fullscreenEnabled || document.webkitFullscreenEnabled) && (el.requestFullscreen || el.webkitRequestFullscreen);
+    if (!req) { pseudoFs(true); return; }
+    try {
+      var p = req.call(el);
+      if (p && p.catch) p.catch(function () { pseudoFs(true); });
+    } catch (e) { pseudoFs(true); }
+  }
+  function exitFs() {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {}
+    }
+    if ($('#qrwrap').classList.contains('pseudo-fs')) pseudoFs(false);
+  }
+  $('#btnFull').addEventListener('click', function () { isFs() ? exitFs() : enterFs(); });
+  $('#btnFsExit').addEventListener('click', function (e) { e.stopPropagation(); exitFs(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('#qrwrap').classList.contains('pseudo-fs')) pseudoFs(false); });
+
+  // ---------------- 자가 검증 ----------------
+  var T = { dec: null, start: 0, done: false, decoded: 0, attempted: 0, failed: 0 };
+  $('#loss').addEventListener('input', function () { $('#lossVal').textContent = this.value + '%'; });
+  $('#selfTest').addEventListener('change', selfReset);
+  function selfReset() {
+    T = { dec: AQR.createDecoder(), start: 0, done: false, decoded: 0, attempted: 0, failed: 0 };
+    $('#selfBar').classList.remove('done'); $('#selfBar i').style.width = '0';
+    stats($('#selfStats'), []); msg($('#selfMsg'));
+  }
+  function selfTestFrame() {
+    if (!$('#selfTest').checked || T.done) return;
+    if (!T.start) T.start = performance.now();
+    T.attempted++;
+    if (Math.random() * 100 < +$('#loss').value) { selfUpdate(); return; } // 일부러 놓침
+    var st;
+    for (var i = 0; i < S.G; i++) {
+      var frame = S.enc.frame(S.enc.seedAt(S.idx * S.G + i));
+      T.decoded++; st = T.dec.push(frame);
+      if (st === 'complete') break;
+    }
+    selfUpdate();
+    if (st === 'complete') selfFinish();
+  }
+  function selfUpdate() {
+    var s = T.dec.stats();
+    if (!s) { stats($('#selfStats'), [['보여준 장면', T.attempted]]); return; }
+    $('#selfBar i').style.width = (100 * s.known / s.N).toFixed(1) + '%';
+    stats($('#selfStats'), [
+      ['복원 진행', s.known + ' / ' + s.N],
+      ['보여준 화면', T.attempted.toLocaleString()],
+      ['검증한 프레임', s.unique.toLocaleString()],
+      ['경과', fmtSec((performance.now() - T.start) / 1000)]
+    ]);
+  }
+  async function selfFinish() {
+    T.done = true;
+    var session = T;
+    $('#selfBar').classList.add('done');
+    var sec = (performance.now() - T.start) / 1000;
+    try {
+      var r = await T.dec.result();
+      if (T !== session) return;
+      var same = r.bytes.length === S.bytes.length;
+      for (var i = 0; same && i < r.bytes.length; i++) if (r.bytes[i] !== S.bytes[i]) same = false;
+      var s = T.dec.stats();
+      msg($('#selfMsg'), same ? 'ok' : 'bad', same
+        ? '✅ 원본과 <b>100% 일치</b> · ' + escapeHtml(r.name) + ' ' + fmtBytes(r.bytes.length) + ' · ' + fmtSec(sec) +
+          '<br><span class="muted">블록 ' + s.N + '개를 서로 다른 데이터 프레임 ' + s.unique + '개로 복원 (보여준 화면 ' + T.attempted + '장 × QR ' + S.G + '개)</span>'
+        : '❌ 복원 결과가 원본과 다릅니다');
+    } catch (e) { if (T === session) msg($('#selfMsg'), 'bad', '❌ ' + escapeHtml(e.message)); }
+  }
+
+})();
+</script>
+</body>
+</html>
